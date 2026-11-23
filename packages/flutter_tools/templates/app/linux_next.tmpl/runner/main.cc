@@ -3,9 +3,11 @@
 #include <iostream>
 
 int main(int argc, char** argv) {
-  auto application = flutter::FlutterDesktopApplication::create();
+  flutter::FlutterDesktopResult result;
+  auto application = flutter::FlutterDesktopApplication::create(&result);
   if (!application) {
-    std::cerr << "Failed to create Flutter application\n";
+    std::cerr << "Failed to create Flutter application: "
+              << flutter::to_string(result) << "\n";
     return 1;
   }
   application->set_application_id(APPLICATION_ID);
@@ -23,8 +25,18 @@ int main(int argc, char** argv) {
     return 1;
   }
 
-  if (!engine->run()) {
-    std::cerr << "Failed to run Flutter engine\n";
+  auto view =
+      flutter::FlutterDesktopView::create_implicit(engine, 1280, 720, &result);
+  if (!view) {
+    std::cerr << "Failed to create Flutter view: " << flutter::to_string(result)
+              << "\n";
+    return 1;
+  }
+  view->set_title(WINDOW_TITLE);
+
+  if (!engine->run(&result)) {
+    std::cerr << "Failed to run Flutter engine: " << flutter::to_string(result)
+              << "\n";
     return 1;
   }
 
