@@ -27,7 +27,8 @@ class DmabufBuffer : public RenderBuffer {
   // Allocates a buffer of the given size in pixels.
   //
   // |modifiers| are the layouts the compositor supports for the buffer
-  // format. If empty, the driver chooses the layout implicitly.
+  // format. The driver only chooses the layout implicitly if they include
+  // DRM_FORMAT_MOD_INVALID.
   //
   // The wl_buffer is created using |dmabuf|, so events for it are dispatched
   // on that object's queue.

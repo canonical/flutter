@@ -6,6 +6,8 @@
 
 #include <drm_fourcc.h>
 
+#include <algorithm>
+
 namespace flutter {
 
 const uint32_t DmabufBuffer::kFormat = DRM_FORMAT_ARGB8888;
@@ -36,12 +38,19 @@ bool DmabufBuffer::Initialize(VulkanDevice* vulkan,
                               bool depth_stencil) {
   // Use explicit modifiers if both the compositor and EGL support them, as
   // this allows the driver to pick an optimal (e.g. compressed or tiled)
-  // layout that the compositor can still read.
-  image_ = DmabufImage::Create(egl(), vulkan,
-                               egl()->gpu()->supports_dmabuf_modifiers()
-                                   ? modifiers
-                                   : std::vector<uint64_t>(),
-                               width(), height());
+  // layout that the compositor can still read. Otherwise the driver chooses
+  // the layout implicitly, which is only done if the compositor accepts
+  // DRM_FORMAT_MOD_INVALID, as using an unsupported modifier is a protocol
+  // error.
+  std::vector<uint64_t> usable_modifiers;
+  if (egl()->gpu()->supports_dmabuf_modifiers()) {
+    usable_modifiers = modifiers;
+  } else if (std::find(modifiers.begin(), modifiers.end(),
+                       DRM_FORMAT_MOD_INVALID) != modifiers.end()) {
+    usable_modifiers = {DRM_FORMAT_MOD_INVALID};
+  }
+  image_ =
+      DmabufImage::Create(egl(), vulkan, usable_modifiers, width(), height());
   if (!image_) {
     return false;
   }

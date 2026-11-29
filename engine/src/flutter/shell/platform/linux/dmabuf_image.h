@@ -25,7 +25,8 @@ class DmabufImage {
  public:
   // Allocates an image of DRM_FORMAT_ARGB8888.
   //
-  // |modifiers| are the layouts the image may have. If empty, the driver
+  // |modifiers| are the layouts the image may have. If they include
+  // DRM_FORMAT_MOD_INVALID and none of the others can be used, the driver
   // chooses the layout implicitly.
   //
   // If |vulkan| is set, the image is also imported into Vulkan and one of

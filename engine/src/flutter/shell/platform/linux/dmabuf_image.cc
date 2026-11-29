@@ -47,8 +47,10 @@ bool DmabufImage::Initialize(VulkanDevice* vulkan,
   GpuDevice* gpu = egl_->gpu();
 
   std::vector<uint64_t> explicit_modifiers;
+  bool allow_implicit = false;
   for (uint64_t modifier : modifiers) {
     if (modifier == DRM_FORMAT_MOD_INVALID) {
+      allow_implicit = true;
       continue;
     }
     if (vulkan != nullptr &&
@@ -69,7 +71,7 @@ bool DmabufImage::Initialize(VulkanDevice* vulkan,
     }
   }
   // Vulkan can only import images with a known layout.
-  if (bo_ == nullptr && vulkan == nullptr) {
+  if (bo_ == nullptr && allow_implicit && vulkan == nullptr) {
     bo_ =
         gbm_bo_create(gpu->gbm(), width, height, kFormat, GBM_BO_USE_RENDERING);
   }
