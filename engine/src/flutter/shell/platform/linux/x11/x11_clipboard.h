@@ -7,6 +7,7 @@
 
 #include <xcb/xcb.h>
 
+#include <chrono>
 #include <deque>
 #include <memory>
 #include <optional>
@@ -51,6 +52,9 @@ class X11Clipboard : public Clipboard {
   // Requests the clipboard contents for the first queued callback.
   void RequestText();
 
+  // Fails the current request if it hasn't finished within |timeout|.
+  void StartTimeout(std::chrono::steady_clock::duration timeout);
+
   // Calls the first queued callback with |text| and requests the next.
   void FinishRequest(std::optional<std::string> text);
 
@@ -74,10 +78,12 @@ class X11Clipboard : public Clipboard {
   std::deque<TextCallback> callbacks_;
   uint64_t request_generation_ = 0;
   xcb_atom_t requested_target_ = XCB_NONE;
+  xcb_timestamp_t requested_time_ = XCB_CURRENT_TIME;
 
-  // The contents being received incrementally (INCR).
+  // The contents being received incrementally (INCR), and their type.
   bool receiving_incr_ = false;
   std::string received_;
+  xcb_atom_t received_type_ = XCB_NONE;
 
   std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
 

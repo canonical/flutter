@@ -7,8 +7,11 @@
 #include <chrono>
 #include <cstdlib>
 #include <cstring>
+#include <string_view>
 
 #include "flutter/fml/logging.h"
+#include "flutter/shell/platform/linux/utf8.h"
+#include "flutter/shell/platform/linux/x11/latin1.h"
 #include "flutter/shell/platform/linux/x11/x11_display.h"
 
 namespace flutter {
@@ -19,6 +22,12 @@ namespace {
 // contents.
 constexpr auto kRequestTimeout = std::chrono::seconds(2);
 
+// How long to wait for all the parts of contents sent incrementally.
+constexpr auto kIncrTimeout = std::chrono::seconds(10);
+
+// The largest clipboard contents accepted from another application.
+constexpr size_t kMaxReceivedSize = 64 * 1024 * 1024;
+
 // Whether a ChangeProperty request with |size| bytes of data fits in the
 // server's maximum request length. Larger requests close the connection.
 bool FitsInRequest(xcb_connection_t* connection, size_t size) {
@@ -27,6 +36,40 @@ bool FitsInRequest(xcb_connection_t* connection, size_t size) {
   uint64_t max_bytes =
       static_cast<uint64_t>(xcb_get_maximum_request_length(connection)) * 4;
   return size + 24 <= max_bytes;
+}
+
+// Reads and deletes |property| of |window|. Returns nullptr on error, or if
+// the value is larger than |max_size| bytes.
+xcb_get_property_reply_t* ReadProperty(xcb_connection_t* connection,
+                                       xcb_window_t window,
+                                       xcb_atom_t property,
+                                       size_t max_size) {
+  // The length is in 4-byte units. Asking for more than |max_size| shows if
+  // the value is larger.
+  xcb_get_property_reply_t* reply = xcb_get_property_reply(
+      connection,
+      xcb_get_property(connection, true, window, property,
+                       XCB_GET_PROPERTY_TYPE_ANY, 0,
+                       static_cast<uint32_t>(max_size / 4 + 1)),
+      nullptr);
+  if (reply != nullptr &&
+      (reply->bytes_after > 0 ||
+       static_cast<size_t>(xcb_get_property_value_length(reply)) > max_size)) {
+    FML_LOG(WARNING) << "Clipboard contents are too large";
+    free(reply);
+    // The server only deletes properties that are read completely.
+    xcb_delete_property(connection, window, property);
+    return nullptr;
+  }
+  return reply;
+}
+
+// Converts clipboard contents of |type| to UTF-8.
+std::string DecodeText(std::string_view data, xcb_atom_t type) {
+  if (type == XCB_ATOM_STRING) {
+    return Latin1ToUtf8(data);
+  }
+  return SanitizeUtf8(data);
 }
 
 }  // namespace
@@ -121,13 +164,16 @@ void X11Clipboard::RequestText() {
   receiving_incr_ = false;
   received_.clear();
   requested_target_ = display_->atom(X11Display::Atom::kUtf8String);
-  xcb_convert_selection(display_->connection(), window_,
-                        display_->atom(X11Display::Atom::kClipboard),
-                        requested_target_,
-                        display_->atom(X11Display::Atom::kSelectionProperty),
-                        display_->last_input_time());
+  requested_time_ = display_->last_input_time();
+  xcb_convert_selection(
+      display_->connection(), window_,
+      display_->atom(X11Display::Atom::kClipboard), requested_target_,
+      display_->atom(X11Display::Atom::kSelectionProperty), requested_time_);
   display_->Flush();
+  StartTimeout(kRequestTimeout);
+}
 
+void X11Clipboard::StartTimeout(std::chrono::steady_clock::duration timeout) {
   uint64_t generation = ++request_generation_;
   display_->event_loop()->PostTask(
       [this, alive = std::weak_ptr<bool>(alive_), generation]() {
@@ -137,13 +183,14 @@ void X11Clipboard::RequestText() {
           FinishRequest(std::nullopt);
         }
       },
-      EventLoop::Clock::now() + kRequestTimeout);
+      EventLoop::Clock::now() + timeout);
 }
 
 void X11Clipboard::FinishRequest(std::optional<std::string> text) {
   request_generation_++;
   receiving_incr_ = false;
-  received_.clear();
+  // Free the memory of large contents.
+  received_ = std::string();
   if (callbacks_.empty()) {
     return;
   }
@@ -212,15 +259,22 @@ void X11Clipboard::HandleSelectionRequest(
                           property, XCB_ATOM_ATOM, 32,
                           sizeof(supported) / sizeof(supported[0]), supported);
       provided = true;
-    } else if ((event->target == utf8_string ||
-                event->target == XCB_ATOM_STRING) &&
-               FitsInRequest(connection, text_->size())) {
+    } else if (event->target == utf8_string ||
+               event->target == XCB_ATOM_STRING) {
+      std::string latin1;
+      std::string_view data = *text_;
+      if (event->target == XCB_ATOM_STRING) {
+        latin1 = Utf8ToLatin1(*text_);
+        data = latin1;
+      }
       // Text too large for one request would need the INCR protocol, which
       // isn't supported, so the conversion is refused.
-      xcb_change_property(connection, XCB_PROP_MODE_REPLACE, event->requestor,
-                          property, event->target, 8, text_->size(),
-                          text_->data());
-      provided = true;
+      if (FitsInRequest(connection, data.size())) {
+        xcb_change_property(connection, XCB_PROP_MODE_REPLACE, event->requestor,
+                            property, event->target, 8, data.size(),
+                            data.data());
+        provided = true;
+      }
     }
   }
 
@@ -237,19 +291,33 @@ void X11Clipboard::HandleSelectionRequest(
 }
 
 void X11Clipboard::HandleSelectionNotify(xcb_selection_notify_event_t* event) {
-  if (callbacks_.empty() || receiving_incr_ ||
-      event->selection != display_->atom(X11Display::Atom::kClipboard)) {
+  if (callbacks_.empty() || receiving_incr_) {
     return;
   }
+
+  // Ignore replies to earlier requests, and events from other clients that
+  // don't match the request. Owners should copy the request's time, but
+  // some use CurrentTime.
+  xcb_atom_t selection_property =
+      display_->atom(X11Display::Atom::kSelectionProperty);
+  bool time_matches = requested_time_ == XCB_CURRENT_TIME ||
+                      event->time == XCB_CURRENT_TIME ||
+                      event->time == requested_time_;
+  if (event->selection != display_->atom(X11Display::Atom::kClipboard) ||
+      event->target != requested_target_ ||
+      (event->property != XCB_NONE && event->property != selection_property) ||
+      !time_matches) {
+    return;
+  }
+
   if (event->property == XCB_NONE) {
     // Fall back to Latin-1 for old clients that don't support UTF-8.
     if (requested_target_ != XCB_ATOM_STRING) {
       requested_target_ = XCB_ATOM_STRING;
-      xcb_convert_selection(
-          display_->connection(), window_,
-          display_->atom(X11Display::Atom::kClipboard), requested_target_,
-          display_->atom(X11Display::Atom::kSelectionProperty),
-          display_->last_input_time());
+      xcb_convert_selection(display_->connection(), window_,
+                            display_->atom(X11Display::Atom::kClipboard),
+                            requested_target_, selection_property,
+                            requested_time_);
       display_->Flush();
       return;
     }
@@ -257,28 +325,33 @@ void X11Clipboard::HandleSelectionNotify(xcb_selection_notify_event_t* event) {
     return;
   }
 
-  xcb_connection_t* connection = display_->connection();
-  xcb_get_property_reply_t* reply = xcb_get_property_reply(
-      connection,
-      xcb_get_property(connection, true, window_, event->property,
-                       XCB_GET_PROPERTY_TYPE_ANY, 0, UINT32_MAX / 4),
-      nullptr);
+  xcb_get_property_reply_t* reply = ReadProperty(
+      display_->connection(), window_, selection_property, kMaxReceivedSize);
+  display_->Flush();
   if (reply == nullptr) {
     FinishRequest(std::nullopt);
     return;
   }
-  if (reply->type == display_->atom(X11Display::Atom::kIncr)) {
-    // The contents are sent in parts, each time the property is deleted.
-    receiving_incr_ = true;
-    received_.clear();
+  if (reply->type == XCB_NONE) {
+    // The property doesn't exist, so this notification is stale.
     free(reply);
-    display_->Flush();
     return;
   }
-  std::string text(static_cast<const char*>(xcb_get_property_value(reply)),
-                   xcb_get_property_value_length(reply));
+  if (reply->type == display_->atom(X11Display::Atom::kIncr)) {
+    // The contents are sent in parts, each time the property is deleted.
+    free(reply);
+    receiving_incr_ = true;
+    received_.clear();
+    received_type_ = XCB_NONE;
+    // Allow longer for all the parts to arrive, but not indefinitely.
+    StartTimeout(kIncrTimeout);
+    return;
+  }
+  std::string text = DecodeText(
+      std::string_view(static_cast<const char*>(xcb_get_property_value(reply)),
+                       xcb_get_property_value_length(reply)),
+      reply->type);
   free(reply);
-  display_->Flush();
   FinishRequest(std::move(text));
 }
 
@@ -287,38 +360,32 @@ void X11Clipboard::HandlePropertyNotify(xcb_property_notify_event_t* event) {
       event->atom != display_->atom(X11Display::Atom::kSelectionProperty)) {
     return;
   }
-  xcb_connection_t* connection = display_->connection();
-  xcb_get_property_reply_t* reply = xcb_get_property_reply(
-      connection,
-      xcb_get_property(connection, true, window_, event->atom,
-                       XCB_GET_PROPERTY_TYPE_ANY, 0, UINT32_MAX / 4),
-      nullptr);
+  xcb_get_property_reply_t* reply =
+      ReadProperty(display_->connection(), window_, event->atom,
+                   kMaxReceivedSize - received_.size());
+  display_->Flush();
   if (reply == nullptr) {
     FinishRequest(std::nullopt);
     return;
   }
+  if (reply->type == XCB_NONE) {
+    // The property doesn't exist, so this notification is stale. The end is
+    // marked by an empty value, which still has a type.
+    free(reply);
+    return;
+  }
   int length = xcb_get_property_value_length(reply);
+  if (length > 0) {
+    received_type_ = reply->type;
+  }
   received_.append(static_cast<const char*>(xcb_get_property_value(reply)),
                    length);
   free(reply);
-  display_->Flush();
   if (length == 0) {
     // An empty part marks the end.
-    std::string text = std::move(received_);
+    std::string text = DecodeText(received_, received_type_);
     FinishRequest(std::move(text));
-    return;
   }
-  // Extend the timeout while parts keep arriving.
-  uint64_t generation = ++request_generation_;
-  display_->event_loop()->PostTask(
-      [this, alive = std::weak_ptr<bool>(alive_), generation]() {
-        if (!alive.expired() && generation == request_generation_ &&
-            !callbacks_.empty()) {
-          FML_LOG(WARNING) << "Timed out reading the clipboard";
-          FinishRequest(std::nullopt);
-        }
-      },
-      EventLoop::Clock::now() + kRequestTimeout);
 }
 
 }  // namespace flutter
