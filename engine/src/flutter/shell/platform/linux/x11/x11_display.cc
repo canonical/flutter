@@ -75,6 +75,10 @@ constexpr uint8_t kCrossingFocusFlag = 0x01;
 // what Wayland compositors send.
 constexpr double kScrollStep = 10.0;
 
+// The most of a root window property that is read, as any client can make
+// them arbitrarily large. The properties read are normally much smaller.
+constexpr uint32_t kMaxRootPropertySize = 1024 * 1024;
+
 // The XKEYBOARD extension, used to enable reporting the keyboard group in
 // event state. libxcb-xkb isn't required, as this is the only request used.
 xcb_extension_t xkb_extension = {"XKEYBOARD", 0};
@@ -1498,7 +1502,7 @@ std::optional<std::string> X11Display::GetRootProperty(xcb_atom_t property,
   xcb_get_property_reply_t* reply = xcb_get_property_reply(
       connection_,
       xcb_get_property(connection_, 0, screen_->root, property, type, 0,
-                       UINT32_MAX / 4),
+                       kMaxRootPropertySize / 4),
       nullptr);
   if (reply == nullptr) {
     return std::nullopt;

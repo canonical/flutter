@@ -262,7 +262,7 @@ class X11Display : public NativeDisplay {
   // Converts an X server time to microseconds on CLOCK_MONOTONIC.
   uint64_t EventTime(xcb_timestamp_t time) const;
 
-  // Reads a property of the root window.
+  // Reads a property of the root window. Very large values are truncated.
   std::optional<std::string> GetRootProperty(xcb_atom_t property,
                                              xcb_atom_t type);
 
