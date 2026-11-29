@@ -165,26 +165,35 @@ bool VulkanDevice::Initialize(GpuDevice* gpu) {
         .sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO,
         .flags = VK_FENCE_CREATE_SIGNALED_BIT,
     };
-    VkExportSemaphoreCreateInfo export_info = {
-        .sType = VK_STRUCTURE_TYPE_EXPORT_SEMAPHORE_CREATE_INFO,
-        .handleTypes = VK_EXTERNAL_SEMAPHORE_HANDLE_TYPE_SYNC_FD_BIT,
-    };
-    VkSemaphoreCreateInfo semaphore_info = {
-        .sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO,
-        .pNext = &export_info,
-    };
+    submission.semaphore = CreateSyncFileSemaphore();
     if (vkAllocateCommandBuffers(device_, &allocate_info,
                                  &submission.command_buffer) != VK_SUCCESS ||
         vkCreateFence(device_, &fence_info, nullptr, &submission.fence) !=
             VK_SUCCESS ||
-        vkCreateSemaphore(device_, &semaphore_info, nullptr,
-                          &submission.semaphore) != VK_SUCCESS) {
+        submission.semaphore == VK_NULL_HANDLE) {
       FML_LOG(ERROR) << "Failed to create Vulkan synchronization objects";
       return false;
     }
   }
 
   return true;
+}
+
+VkSemaphore VulkanDevice::CreateSyncFileSemaphore() {
+  VkExportSemaphoreCreateInfo export_info = {
+      .sType = VK_STRUCTURE_TYPE_EXPORT_SEMAPHORE_CREATE_INFO,
+      .handleTypes = VK_EXTERNAL_SEMAPHORE_HANDLE_TYPE_SYNC_FD_BIT,
+  };
+  VkSemaphoreCreateInfo semaphore_info = {
+      .sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO,
+      .pNext = &export_info,
+  };
+  VkSemaphore semaphore = VK_NULL_HANDLE;
+  if (vkCreateSemaphore(device_, &semaphore_info, nullptr, &semaphore) !=
+      VK_SUCCESS) {
+    return VK_NULL_HANDLE;
+  }
+  return semaphore;
 }
 
 bool VulkanDevice::CreateInstance() {
@@ -623,12 +632,17 @@ fml::UniqueFD VulkanDevice::ReleaseImages(const std::vector<VkImage>& images) {
 
   Submission& submission = submissions_[next_submission_];
   next_submission_ = (next_submission_ + 1) % submissions_.size();
-  if (vkWaitForFences(device_, 1, &submission.fence, VK_TRUE,
-                      kFenceTimeoutNs) != VK_SUCCESS) {
-    FML_LOG(ERROR) << "Timed out waiting for Vulkan";
-    vkQueueWaitIdle(queue_);
+  if (submission.pending) {
+    if (vkWaitForFences(device_, 1, &submission.fence, VK_TRUE,
+                        kFenceTimeoutNs) != VK_SUCCESS) {
+      FML_LOG(ERROR) << "Timed out waiting for Vulkan";
+      vkQueueWaitIdle(queue_);
+    }
+    submission.pending = false;
   }
-  vkResetFences(device_, 1, &submission.fence);
+  if (submission.semaphore == VK_NULL_HANDLE) {
+    submission.semaphore = CreateSyncFileSemaphore();
+  }
 
   VkCommandBufferBeginInfo begin_info = {
       .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
@@ -666,12 +680,19 @@ fml::UniqueFD VulkanDevice::ReleaseImages(const std::vector<VkImage>& images) {
       .sType = VK_STRUCTURE_TYPE_SUBMIT_INFO,
       .commandBufferCount = 1,
       .pCommandBuffers = &submission.command_buffer,
-      .signalSemaphoreCount = 1,
+      .signalSemaphoreCount = submission.semaphore != VK_NULL_HANDLE ? 1u : 0u,
       .pSignalSemaphores = &submission.semaphore,
   };
+  vkResetFences(device_, 1, &submission.fence);
   VkResult result = vkQueueSubmit(queue_, 1, &submit_info, submission.fence);
   if (result != VK_SUCCESS) {
     FML_LOG(ERROR) << "Failed to submit Vulkan image release: " << result;
+    vkQueueWaitIdle(queue_);
+    return fml::UniqueFD();
+  }
+  submission.pending = true;
+  if (submission.semaphore == VK_NULL_HANDLE) {
+    FML_LOG(ERROR) << "Failed to create Vulkan semaphore";
     vkQueueWaitIdle(queue_);
     return fml::UniqueFD();
   }
@@ -686,7 +707,12 @@ fml::UniqueFD VulkanDevice::ReleaseImages(const std::vector<VkImage>& images) {
   result = vkGetSemaphoreFdKHR(device_, &fd_info, &fd);
   if (result != VK_SUCCESS) {
     FML_LOG(ERROR) << "Failed to export Vulkan sync file: " << result;
-    vkQueueWaitIdle(queue_);
+    // The semaphore stays signalled, so it can't be signalled again and is
+    // replaced once the submission has completed.
+    if (vkQueueWaitIdle(queue_) == VK_SUCCESS) {
+      vkDestroySemaphore(device_, submission.semaphore, nullptr);
+      submission.semaphore = CreateSyncFileSemaphore();
+    }
     return fml::UniqueFD();
   }
   // -1 means the semaphore has already been signalled.

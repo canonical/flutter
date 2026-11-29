@@ -144,10 +144,18 @@ class VulkanDevice {
   struct Submission {
     VkCommandBuffer command_buffer = VK_NULL_HANDLE;
     VkFence fence = VK_NULL_HANDLE;
+    // True if |fence| will be signalled by a submission that hasn't been
+    // waited for.
+    bool pending = false;
+    // VK_NULL_HANDLE if it couldn't be created.
     VkSemaphore semaphore = VK_NULL_HANDLE;
   };
   std::vector<Submission> submissions_;
   size_t next_submission_ = 0;
+
+  // Creates a binary semaphore that can be exported as a sync file. Returns
+  // VK_NULL_HANDLE on failure.
+  VkSemaphore CreateSyncFileSemaphore();
 
   // Vulkan functions.
   PFN_vkGetInstanceProcAddr vkGetInstanceProcAddr = nullptr;
