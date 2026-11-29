@@ -48,6 +48,11 @@ constexpr int kBufferWaitTimeoutMs = 100;
 // released buffer.
 constexpr int64_t kReleaseFenceTimeoutNs = 1000000000;
 
+// How long to wait on the CPU for Vulkan to finish rendering when OpenGL or
+// the compositor can't wait for it, after which the GPU is assumed to have
+// hung.
+constexpr int kRenderFenceTimeoutMs = 1000;
+
 // Returns the current time on CLOCK_MONOTONIC, the clock DRM syncobj timeouts
 // use.
 int64_t NowNanoseconds() {
@@ -90,6 +95,21 @@ fml::UniqueFD ExportDmabufFence(int dmabuf) {
     return fml::UniqueFD();
   }
   return fml::UniqueFD(exported.fd);
+}
+
+// Waits on the CPU for all access to |dmabuf| that is implicitly synchronized
+// to complete, up to |timeout_ms|.
+void WaitForDmabuf(int dmabuf, int timeout_ms) {
+  fml::UniqueFD fence = ExportDmabufFence(dmabuf);
+  if (fence.is_valid()) {
+    WaitForFence(fence.get(), timeout_ms);
+    return;
+  }
+  // Polling a dmabuf for writing also waits for all access to complete.
+  pollfd fd = {.fd = dmabuf, .events = POLLOUT};
+  if (FML_HANDLE_EINTR(poll(&fd, 1, timeout_ms)) <= 0) {
+    FML_DLOG(WARNING) << "Timed out waiting for dmabuf";
+  }
 }
 
 // Makes the render context current for the lifetime of this object if it
@@ -161,10 +181,14 @@ Compositor::Compositor(EGLManager* egl,
   }
 
   // Vulkan renders into dmabufs that OpenGL presents, synchronized with sync
-  // files.
-  if (vulkan_ != nullptr && (unsupported_reason != nullptr ||
-                             !egl_->gpu()->supports_dmabuf_modifiers() ||
-                             !egl_->gpu()->supports_explicit_sync())) {
+  // files. Compositors that synchronize implicitly need the sync files to be
+  // added to and read from the dmabufs, which older kernels can't do.
+  if (vulkan_ != nullptr &&
+      (unsupported_reason != nullptr ||
+       !egl_->gpu()->supports_dmabuf_modifiers() ||
+       !egl_->gpu()->supports_explicit_sync() ||
+       (display_ != nullptr && display_->syncobj_manager() == nullptr &&
+        !egl_->gpu()->SupportsDmabufSyncFiles()))) {
     FML_LOG(WARNING) << "Buffers can't be shared with Vulkan, using OpenGL";
     vulkan_ = nullptr;
   }
@@ -444,14 +468,16 @@ void Compositor::WaitForVulkan(const std::vector<PoolBuffer*>& buffers) {
     for (PoolBuffer* pool_buffer : buffers) {
       if (!ImportDmabufWriteFence(pool_buffer->buffer->dmabuf_fd(),
                                   fence.get())) {
-        WaitForFence(fence.get(), kBufferWaitTimeoutMs);
+        // The compositor can't wait for rendering, so it has to be complete
+        // before the buffers are presented.
+        WaitForFence(fence.get(), kRenderFenceTimeoutMs);
         return;
       }
     }
   }
 
   if (!GpuWait(fence.get())) {
-    WaitForFence(fence.get(), kBufferWaitTimeoutMs);
+    WaitForFence(fence.get(), kRenderFenceTimeoutMs);
   }
 }
 
@@ -739,8 +765,8 @@ void Compositor::WaitForRelease(PoolBuffer* pool_buffer) {
     // the CPU. The waits are usually complete as there are several buffers.
     WaitForRenderFence(pool_buffer);
     if (pool_buffer->timeline == nullptr && display_ != nullptr) {
-      fml::UniqueFD fence = ExportDmabufFence(pool_buffer->buffer->dmabuf_fd());
-      WaitForFence(fence.get(), kReleaseFenceTimeoutNs / 1000000);
+      WaitForDmabuf(pool_buffer->buffer->dmabuf_fd(),
+                    kReleaseFenceTimeoutNs / 1000000);
       return;
     }
   }

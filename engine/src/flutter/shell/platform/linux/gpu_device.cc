@@ -5,7 +5,10 @@
 #include "flutter/shell/platform/linux/gpu_device.h"
 
 #include <fcntl.h>
+#include <linux/dma-buf.h>
+#include <sys/ioctl.h>
 #include <sys/stat.h>
+#include <unistd.h>
 #include <xf86drm.h>
 
 #include <drm_fourcc.h>
@@ -16,6 +19,7 @@
 #include <string>
 #include <vector>
 
+#include "flutter/fml/eintr_wrapper.h"
 #include "flutter/fml/logging.h"
 
 namespace flutter {
@@ -373,6 +377,32 @@ void GpuDevice::InitializeFences(const char* extensions) {
   supports_explicit_sync_ = drmGetCap(drm_fd_.get(), DRM_CAP_SYNCOBJ_TIMELINE,
                                       &timeline_supported) == 0 &&
                             timeline_supported != 0;
+}
+
+bool GpuDevice::SupportsDmabufSyncFiles() {
+  std::call_once(dmabuf_sync_files_checked_, [this]() {
+    // The ioctls work on any dmabuf if the kernel has them. Exporting is
+    // checked as, unlike importing, it doesn't change the buffer, and both
+    // were added at the same time.
+    gbm_bo* bo =
+        gbm_bo_create(gbm_, 1, 1, GBM_FORMAT_ARGB8888, GBM_BO_USE_RENDERING);
+    if (bo == nullptr) {
+      return;
+    }
+    fml::UniqueFD dmabuf(gbm_bo_get_fd(bo));
+    dma_buf_export_sync_file exported = {
+        .flags = DMA_BUF_SYNC_READ,
+        .fd = -1,
+    };
+    if (dmabuf.is_valid() &&
+        FML_HANDLE_EINTR(ioctl(dmabuf.get(), DMA_BUF_IOCTL_EXPORT_SYNC_FILE,
+                               &exported)) == 0) {
+      close(exported.fd);
+      supports_dmabuf_sync_files_ = true;
+    }
+    gbm_bo_destroy(bo);
+  });
+  return supports_dmabuf_sync_files_;
 }
 
 }  // namespace flutter

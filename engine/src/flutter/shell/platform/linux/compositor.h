@@ -54,7 +54,9 @@ class FlutterLinuxView;
 //
 // If Flutter renders with Vulkan, buffers are dmabufs imported into both
 // Vulkan and OpenGL. OpenGL waits for a sync file exported from Vulkan
-// before using them, and is still used to present them.
+// before using them, and is still used to present them. For compositors that
+// synchronize implicitly the sync file is added to the dmabufs, which needs
+// Linux 6.0 or later, otherwise OpenGL is used instead of Vulkan.
 //
 // Backing stores are created, collected and presented on the raster thread.
 class Compositor {

@@ -93,6 +93,12 @@ class GpuDevice {
   // native fences.
   bool supports_explicit_sync() const { return supports_explicit_sync_; }
 
+  // True if the kernel can add fences to dmabufs and get them from dmabufs
+  // as sync files (DMA_BUF_IOCTL_IMPORT_SYNC_FILE and
+  // DMA_BUF_IOCTL_EXPORT_SYNC_FILE, added in Linux 6.0). This is checked by
+  // allocating a buffer the first time it is called.
+  bool SupportsDmabufSyncFiles();
+
   // Extension functions used to import dmabufs. Only set if
   // supports_dmabuf_import() is true.
   PFNEGLCREATEIMAGEKHRPROC CreateImage = nullptr;
@@ -129,6 +135,10 @@ class GpuDevice {
   bool supports_dmabuf_import_ = false;
   bool supports_dmabuf_modifiers_ = false;
   bool supports_explicit_sync_ = false;
+
+  // Set the first time SupportsDmabufSyncFiles() is called.
+  std::once_flag dmabuf_sync_files_checked_;
+  bool supports_dmabuf_sync_files_ = false;
 
   // Whether each format and modifier is external only, as reported by EGL.
   std::mutex external_only_mutex_;
