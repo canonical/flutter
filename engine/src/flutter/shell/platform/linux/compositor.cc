@@ -461,7 +461,12 @@ bool Compositor::GpuWait(int fence) {
       !egl_->IsRenderContextCurrent()) {
     return false;
   }
+  // An invalid fd would make EGL create a new fence rather than import this
+  // one.
   fml::UniqueFD fd(dup(fence));
+  if (!fd.is_valid()) {
+    return false;
+  }
   const EGLint attributes[] = {EGL_SYNC_NATIVE_FENCE_FD_ANDROID, fd.get(),
                                EGL_NONE};
   EGLSyncKHR sync = gpu->CreateSync(gpu->display(),
@@ -496,6 +501,12 @@ void Compositor::SetRenderFences(const std::vector<PoolBuffer*>& buffers) {
   }
   for (PoolBuffer* pool_buffer : buffers) {
     pool_buffer->render_fence.reset(fence.is_valid() ? dup(fence.get()) : -1);
+    // Without a fence to wait for, the work has to be complete before Vulkan
+    // reuses the buffers.
+    if (fence.is_valid() && !pool_buffer->render_fence.is_valid()) {
+      glFinish();
+      fence.reset();
+    }
   }
 }
 
