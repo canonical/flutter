@@ -149,7 +149,8 @@ class Compositor {
   };
 
   // Returns a buffer of the given size from the pool for |view_id|,
-  // allocating one if necessary.
+  // allocating one if necessary. Returns nullptr, dropping the frame, if a
+  // buffer can't be allocated or the compositor is holding on to too many.
   PoolBuffer* GetBuffer(FlutterViewId view_id, int width, int height);
 
   // Allocates a new buffer of the given size. Falls back to shared memory if
@@ -265,6 +266,10 @@ class Compositor {
   // The number of backing stores in the last frame of each view. Only
   // accessed on the raster thread.
   std::map<FlutterViewId, size_t> backing_stores_per_frame_;
+
+  // True once a warning has been logged that frames are being dropped as the
+  // pool of buffers is full. Only accessed on the raster thread.
+  bool warned_pool_limit_ = false;
 
   PlatformViewLookup platform_view_lookup_;
 

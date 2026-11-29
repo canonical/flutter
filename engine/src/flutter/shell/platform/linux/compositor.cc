@@ -29,10 +29,16 @@ namespace flutter {
 
 namespace {
 
-// The number of buffers per view before waiting for the compositor to release
-// one. This allows one buffer being rendered, one queued and one displayed,
-// plus one spare for compositors that hold on to buffers longer.
+// The number of buffers per backing store in a frame of a view before waiting
+// for the compositor to release one. This allows one buffer being rendered,
+// one queued and one displayed, plus one spare for compositors that hold on
+// to buffers longer.
 constexpr size_t kMaxPoolSize = 4;
+
+// The number of buffers per backing store in a frame of a view that are never
+// exceeded. Once this many are held by the compositor frames are dropped, so a
+// compositor that doesn't release buffers can't use up all the memory.
+constexpr size_t kPoolSizeLimit = 2 * kMaxPoolSize;
 
 // How long to wait for the compositor to release a buffer before allocating
 // another one.
@@ -599,6 +605,14 @@ Compositor::PoolBuffer* Compositor::GetBuffer(FlutterViewId view_id,
       return pool_buffer;
     }
     FML_DLOG(WARNING) << "Timed out waiting for compositor to release buffer";
+    if (pool.size() >= kPoolSizeLimit * per_frame) {
+      if (!warned_pool_limit_) {
+        FML_LOG(WARNING)
+            << "Dropping frames, the compositor is not releasing buffers";
+        warned_pool_limit_ = true;
+      }
+      return nullptr;
+    }
   }
 
   // Ensure the buffers are created in the render context.
