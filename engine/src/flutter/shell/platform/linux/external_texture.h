@@ -58,6 +58,24 @@ struct PixelBufferFrame {
   std::function<void()> release;
 };
 
+// The layout in memory of the pixels of a PixelBufferFrame.
+struct PixelBufferLayout {
+  // The number of bytes from the start of one row to the next.
+  size_t row_bytes = 0;
+
+  // The number of bytes of pixels in each row.
+  size_t packed_row_bytes = 0;
+};
+
+// Returns the layout of a frame of |width|x|height| pixels with |row_bytes|
+// from the start of one row to the next, or zero if rows are tightly packed.
+// Returns std::nullopt if the frame is empty, wider or taller than
+// |max_size|, has overlapping rows or is too large to address.
+std::optional<PixelBufferLayout> GetPixelBufferLayout(size_t width,
+                                                      size_t height,
+                                                      size_t row_bytes,
+                                                      size_t max_size);
+
 // A texture that copies frames from CPU memory to the GPU.
 class PixelBufferTexture : public ExternalTexture {
  public:
@@ -85,6 +103,9 @@ class PixelBufferTexture : public ExternalTexture {
   uint32_t texture_ = 0;
   size_t texture_width_ = 0;
   size_t texture_height_ = 0;
+
+  // GL_MAX_TEXTURE_SIZE, or zero if not yet known.
+  size_t max_texture_size_ = 0;
 
   FML_DISALLOW_COPY_AND_ASSIGN(PixelBufferTexture);
 };

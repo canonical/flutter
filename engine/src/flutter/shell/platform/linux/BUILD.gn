@@ -367,6 +367,7 @@ executable("flutter_linux_unittests") {
     "dbus/fake_dbus_bus.h",
     "desktop_settings_unittests.cc",
     "event_loop_unittests.cc",
+    "external_texture_unittests.cc",
     "fake_platform_messenger.h",
     "flutter_linux_unittests.cc",
     "key_event_converter_unittests.cc",

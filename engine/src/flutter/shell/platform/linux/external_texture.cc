@@ -9,7 +9,9 @@
 #include <GLES2/gl2.h>
 #include <GLES2/gl2ext.h>
 
+#include <algorithm>
 #include <cstring>
+#include <limits>
 #include <utility>
 
 #include "flutter/fml/logging.h"
@@ -105,6 +107,30 @@ std::vector<EGLint> GetYuvAttributes(const DmabufFrame& frame) {
   return attributes;
 }
 
+std::optional<PixelBufferLayout> GetPixelBufferLayout(size_t width,
+                                                      size_t height,
+                                                      size_t row_bytes,
+                                                      size_t max_size) {
+  // Sizes are passed to GL as GLsizei.
+  max_size = std::min(max_size,
+                      static_cast<size_t>(std::numeric_limits<GLsizei>::max()));
+  if (width == 0 || height == 0 || width > max_size || height > max_size ||
+      width > SIZE_MAX / kBytesPerPixel) {
+    return std::nullopt;
+  }
+  PixelBufferLayout layout;
+  layout.packed_row_bytes = width * kBytesPerPixel;
+  layout.row_bytes = row_bytes != 0 ? row_bytes : layout.packed_row_bytes;
+  if (layout.row_bytes < layout.packed_row_bytes) {
+    return std::nullopt;
+  }
+  // The end of the last row must be addressable.
+  if (height - 1 > (SIZE_MAX - layout.packed_row_bytes) / layout.row_bytes) {
+    return std::nullopt;
+  }
+  return layout;
+}
+
 PixelBufferTexture::PixelBufferTexture(EGLManager* egl, Callback callback)
     : egl_(egl), callback_(std::move(callback)) {}
 
@@ -150,13 +176,22 @@ bool PixelBufferTexture::Upload(const PixelBufferFrame& frame) {
   if (frame.pixels == nullptr || frame.width == 0 || frame.height == 0) {
     return false;
   }
-  size_t packed_row_bytes = frame.width * kBytesPerPixel;
-  size_t row_bytes = frame.row_bytes != 0 ? frame.row_bytes : packed_row_bytes;
-  if (row_bytes < packed_row_bytes) {
-    FML_LOG(ERROR) << "Pixel buffer row_bytes " << row_bytes
-                   << " is less than its width";
+  if (max_texture_size_ == 0) {
+    GLint max_texture_size = 0;
+    glGetIntegerv(GL_MAX_TEXTURE_SIZE, &max_texture_size);
+    max_texture_size_ = static_cast<size_t>(std::max(max_texture_size, 0));
+  }
+  std::optional<PixelBufferLayout> layout = GetPixelBufferLayout(
+      frame.width, frame.height, frame.row_bytes, max_texture_size_);
+  if (!layout.has_value()) {
+    FML_LOG(ERROR) << "Invalid pixel buffer of " << frame.width << "x"
+                   << frame.height << " pixels with row_bytes "
+                   << frame.row_bytes << ", the maximum texture size is "
+                   << max_texture_size_;
     return false;
   }
+  size_t packed_row_bytes = layout->packed_row_bytes;
+  size_t row_bytes = layout->row_bytes;
 
   // Rows that aren't tightly packed are read in place if possible, otherwise
   // they are packed first.
@@ -164,7 +199,9 @@ bool PixelBufferTexture::Upload(const PixelBufferFrame& frame) {
   std::vector<uint8_t> packed;
   GLint row_length = 0;
   if (row_bytes != packed_row_bytes) {
-    if (egl_->supports_unpack_row_length() && row_bytes % kBytesPerPixel == 0) {
+    if (egl_->supports_unpack_row_length() && row_bytes % kBytesPerPixel == 0 &&
+        row_bytes / kBytesPerPixel <=
+            static_cast<size_t>(std::numeric_limits<GLint>::max())) {
       row_length = static_cast<GLint>(row_bytes / kBytesPerPixel);
     } else {
       packed.resize(packed_row_bytes * frame.height);
