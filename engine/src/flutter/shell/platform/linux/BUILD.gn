@@ -194,6 +194,7 @@ source_set("flutter_linux_sources") {
     "wayland/window_decoration.h",
     "window.h",
     "window_manager.h",
+    "x11/latin1.h",
     "x11/x11_clipboard.h",
     "x11/x11_display.h",
     "x11/x11_window.h",
@@ -262,6 +263,7 @@ source_set("flutter_linux_sources") {
     "wayland/wayland_window.cc",
     "wayland/window_decoration.cc",
     "window_manager.cc",
+    "x11/latin1.cc",
     "x11/x11_clipboard.cc",
     "x11/x11_display.cc",
     "x11/x11_window.cc",
@@ -384,6 +386,7 @@ executable("flutter_linux_unittests") {
     "utf8_unittests.cc",
     "vsync_predictor_unittests.cc",
     "wayland/title_renderer_unittests.cc",
+    "x11/latin1_unittests.cc",
   ]
 
   public_configs = [ "//flutter:config" ]

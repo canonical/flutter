@@ -26,6 +26,7 @@
 #include "flutter/shell/platform/linux/popup_positioner.h"
 #include "flutter/shell/platform/linux/texture_blitter.h"
 #include "flutter/shell/platform/linux/texture_buffer.h"
+#include "flutter/shell/platform/linux/x11/latin1.h"
 #include "flutter/shell/platform/linux/x11/x11_display.h"
 
 namespace flutter {
@@ -813,9 +814,10 @@ void X11Window::SetTitle(const std::string& title) {
                       display_->atom(X11Display::Atom::kNetWmName),
                       display_->atom(X11Display::Atom::kUtf8String), 8,
                       title.size(), title.data());
+  std::string latin1_title = Utf8ToLatin1(title);
   xcb_change_property(connection, XCB_PROP_MODE_REPLACE, window_,
-                      XCB_ATOM_WM_NAME, XCB_ATOM_STRING, 8, title.size(),
-                      title.data());
+                      XCB_ATOM_WM_NAME, XCB_ATOM_STRING, 8, latin1_title.size(),
+                      latin1_title.data());
   display_->Flush();
 }
 
