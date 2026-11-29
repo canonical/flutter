@@ -10,6 +10,7 @@
 
 #include <drm_fourcc.h>
 
+#include <algorithm>
 #include <cerrno>
 #include <cstring>
 #include <string>
@@ -56,6 +57,9 @@ std::string FindRenderNode(std::optional<dev_t> device) {
   if (n_devices < 0) {
     return "";
   }
+  // libdrm before 2.4.105 returns the total number of devices, which may be
+  // more than were stored.
+  n_devices = std::min(n_devices, kMaxDevices);
 
   std::string first_render_node;
   std::string matching_render_node;
