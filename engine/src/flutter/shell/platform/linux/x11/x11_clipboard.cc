@@ -62,10 +62,22 @@ bool X11Clipboard::Initialize() {
 }
 
 bool X11Clipboard::SetText(const std::string& text) {
-  xcb_set_selection_owner(display_->connection(), window_,
-                          display_->atom(X11Display::Atom::kClipboard),
+  xcb_connection_t* connection = display_->connection();
+  xcb_atom_t clipboard = display_->atom(X11Display::Atom::kClipboard);
+  xcb_set_selection_owner(connection, window_, clipboard,
                           display_->last_input_time());
   display_->Flush();
+
+  // Taking ownership fails without error if another client has taken it
+  // since the input time.
+  xcb_get_selection_owner_reply_t* reply = xcb_get_selection_owner_reply(
+      connection, xcb_get_selection_owner(connection, clipboard), nullptr);
+  bool is_owner = reply != nullptr && reply->owner == window_;
+  free(reply);
+  if (!is_owner) {
+    text_.reset();
+    return false;
+  }
   text_ = text;
   return true;
 }
