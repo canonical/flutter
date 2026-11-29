@@ -9,6 +9,7 @@
 
 #include <sys/types.h>
 
+#include <atomic>
 #include <map>
 #include <memory>
 #include <optional>
@@ -98,7 +99,7 @@ class X11Display : public NativeDisplay {
   bool has_shape() const { return has_shape_; }
 
   // The number of physical pixels per logical pixel, from the Xft.dpi
-  // resource.
+  // resource. May be called from any thread.
   double scale() const { return scale_; }
 
   // The time of the most recent user input, for requests the window manager
@@ -290,7 +291,9 @@ class X11Display : public NativeDisplay {
   bool has_shape_ = false;
   std::optional<dev_t> main_device_;
 
-  double scale_ = 1.0;
+  // Written on the platform thread, read from the raster thread when
+  // windows present.
+  std::atomic<double> scale_ = 1.0;
   std::vector<Monitor> monitors_;
 
   // The work area from _NET_WORKAREA, or empty if unknown.
