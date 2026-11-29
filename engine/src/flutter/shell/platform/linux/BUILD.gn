@@ -179,6 +179,7 @@ source_set("flutter_linux_sources") {
     "texture_blitter.h",
     "texture_buffer.h",
     "texture_registrar.h",
+    "utf8.h",
     "vulkan_device.h",
     "wayland/decoration_renderer.h",
     "wayland/dmabuf_buffer.h",
@@ -244,6 +245,7 @@ source_set("flutter_linux_sources") {
     "texture_blitter.cc",
     "texture_buffer.cc",
     "texture_registrar.cc",
+    "utf8.cc",
     "vsync_predictor.cc",
     "vulkan_device.cc",
     "wayland/decoration_renderer.cc",
@@ -379,6 +381,7 @@ executable("flutter_linux_unittests") {
     "scoped_event_loop_unittests.cc",
     "text_input_plugin_unittests.cc",
     "texture_registrar_unittests.cc",
+    "utf8_unittests.cc",
     "vsync_predictor_unittests.cc",
     "wayland/title_renderer_unittests.cc",
   ]
