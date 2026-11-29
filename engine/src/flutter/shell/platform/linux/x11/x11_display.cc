@@ -662,8 +662,10 @@ void X11Display::UpdateMonitors() {
   }
   monitors_ = std::move(monitors);
   NotifyOutputsChanged();
-  for (auto& [id, window] : windows_) {
-    window->OnMonitorsChanged();
+  for (xcb_window_t id : WindowIds()) {
+    if (X11Window* window = FindWindow(id)) {
+      window->OnMonitorsChanged();
+    }
   }
 }
 
@@ -688,8 +690,10 @@ void X11Display::UpdateScale() {
   if (!monitors_.empty()) {
     NotifyOutputsChanged();
   }
-  for (auto& [id, window] : windows_) {
-    window->OnScaleChanged();
+  for (xcb_window_t id : WindowIds()) {
+    if (X11Window* window = FindWindow(id)) {
+      window->OnScaleChanged();
+    }
   }
 }
 
@@ -830,6 +834,7 @@ void X11Display::RemoveWindow(X11Window* window) {
 }
 
 void X11Display::OnInputHandlersChanged(X11Window* window) {
+  xcb_window_t id = window->window();
   if (window == pointer_focus_ && window->input_handler() != nullptr) {
     xcb_query_pointer_reply_t* reply = xcb_query_pointer_reply(
         connection_, xcb_query_pointer(connection_, window->window()), nullptr);
@@ -838,9 +843,11 @@ void X11Display::OnInputHandlersChanged(X11Window* window) {
                                               reply->win_x / scale_,
                                               reply->win_y / scale_);
       free(reply);
+      // The callback may destroy the window.
+      window = FindWindow(id);
     }
   }
-  if (window == keyboard_focus_) {
+  if (window != nullptr && window == keyboard_focus_) {
     keyboard_focus_ = nullptr;
     UpdateKeyboardFocus();
   }
@@ -853,6 +860,15 @@ void X11Display::OnWindowMapped(X11Window* window) {
 X11Window* X11Display::FindWindow(xcb_window_t id) const {
   auto it = windows_.find(id);
   return it == windows_.end() ? nullptr : it->second;
+}
+
+std::vector<xcb_window_t> X11Display::WindowIds() const {
+  std::vector<xcb_window_t> ids;
+  ids.reserve(windows_.size());
+  for (const auto& [id, window] : windows_) {
+    ids.push_back(id);
+  }
+  return ids;
 }
 
 int X11Display::GetFd() const {
@@ -1004,8 +1020,10 @@ void X11Display::HandleEvent(xcb_generic_event_t* event) {
       UpdateScale();
     } else if (property->atom == atom(Atom::kNetWorkarea)) {
       UpdateWorkArea();
-      for (auto& [id, target] : windows_) {
-        target->OnMonitorsChanged();
+      for (xcb_window_t id : WindowIds()) {
+        if (X11Window* target = FindWindow(id)) {
+          target->OnMonitorsChanged();
+        }
       }
     } else if (property->atom == atom(Atom::kXkbRulesNames)) {
       UpdateKeymap();
@@ -1116,14 +1134,27 @@ void X11Display::HandleButton(const xcb_button_press_event_t* event,
   uint64_t time = EventTime(event->time);
   UpdateKeyboardState(event->state);
   ReportModifiers(time);
+  // Callbacks may destroy windows, so look the window up again after them.
+  window = FindWindow(event->event);
+  if (window == nullptr) {
+    return;
+  }
 
   if (pressed) {
     DismissPopups(window);
+    window = FindWindow(event->event);
+    if (window == nullptr) {
+      return;
+    }
   }
 
   if (window != pointer_focus_) {
     SetPointerFocus(window, time, event->event_x / scale_,
                     event->event_y / scale_);
+    window = FindWindow(event->event);
+    if (window == nullptr) {
+      return;
+    }
   }
 
   uint8_t button = event->detail;
@@ -1213,6 +1244,11 @@ void X11Display::HandleCrossing(const xcb_enter_notify_event_t* event,
       pointer_focus_in_ = nullptr;
     }
     UpdateFocusedWindow(false);
+    // Focus callbacks may destroy the window.
+    window = FindWindow(event->event);
+    if (window == nullptr) {
+      return;
+    }
   }
 
   uint64_t time = EventTime(event->time);
@@ -1240,8 +1276,11 @@ void X11Display::SetPointerFocus(X11Window* window,
   if (window == pointer_focus_) {
     return;
   }
+  xcb_window_t id = window != nullptr ? window->window() : XCB_NONE;
   if (pointer_focus_ != nullptr && pointer_focus_->input_handler() != nullptr) {
     pointer_focus_->input_handler()->OnPointerLeave(time);
+    // The callback may destroy |window|.
+    window = FindWindow(id);
   }
   pointer_focus_ = window;
   pending_leave_ = false;
@@ -1319,6 +1358,8 @@ void X11Display::UpdateFocusedWindow(bool dismiss_popups) {
   focused_window_ = window;
   if (old_window != nullptr) {
     old_window->SetFocused(false);
+    // Destroying the window in the callback clears |focused_window_|.
+    window = focused_window_;
   }
   if (window != nullptr) {
     window->SetFocused(true);
@@ -1344,12 +1385,16 @@ void X11Display::UpdateKeyboardFocus() {
   }
 
   uint64_t time = MonotonicMillis() * 1000;
-  if (keyboard_focus_ != nullptr &&
-      keyboard_focus_->keyboard_handler() != nullptr) {
-    keyboard_focus_->keyboard_handler()->OnKeyboardLeave(time);
+  X11Window* old_focus = keyboard_focus_;
+  keyboard_focus_ = nullptr;
+  reported_modifiers_.reset();
+  if (old_focus != nullptr && old_focus->keyboard_handler() != nullptr) {
+    old_focus->keyboard_handler()->OnKeyboardLeave(time);
+    // The callback may destroy windows, so choose the target again.
+    UpdateKeyboardFocus();
+    return;
   }
   keyboard_focus_ = target;
-  reported_modifiers_.reset();
   if (target == nullptr || target->keyboard_handler() == nullptr ||
       xkb_keyboard_ == nullptr) {
     return;
@@ -1379,7 +1424,7 @@ void X11Display::UpdateKeyboardFocus() {
 
 void X11Display::DismissPopups(X11Window* window) {
   // Close popups of other windows, and popups above |window|.
-  std::vector<X11Window*> to_close;
+  std::vector<xcb_window_t> to_close;
   for (auto& [id, candidate] : windows_) {
     if (candidate->role() != Window::Role::kPopup || !candidate->is_mapped()) {
       continue;
@@ -1393,16 +1438,13 @@ void X11Display::DismissPopups(X11Window* window) {
       }
     }
     if (!keep) {
-      to_close.push_back(candidate);
+      to_close.push_back(id);
     }
   }
-  for (X11Window* popup : to_close) {
+  for (xcb_window_t id : to_close) {
     // Closing one popup may destroy others.
-    for (auto& [id, candidate] : windows_) {
-      if (candidate == popup) {
-        popup->Dismiss();
-        break;
-      }
+    if (X11Window* popup = FindWindow(id)) {
+      popup->Dismiss();
     }
   }
 }

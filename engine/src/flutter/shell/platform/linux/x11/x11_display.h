@@ -211,6 +211,10 @@ class X11Display : public NativeDisplay {
   // Returns the window with |id|, or nullptr if it isn't one of ours.
   X11Window* FindWindow(xcb_window_t id) const;
 
+  // Returns the IDs of the windows, so each can be looked up again with
+  // FindWindow() in case a callback to an earlier window destroyed it.
+  std::vector<xcb_window_t> WindowIds() const;
+
   // Processes an event.
   void HandleEvent(xcb_generic_event_t* event);
 

@@ -542,7 +542,11 @@ void X11Window::ResizeWindow() {
     UpdateSizeHints();
   }
   if (role_ == Role::kPopup) {
+    std::weak_ptr<bool> alive = alive_;
     PositionPopup();
+    if (alive.expired()) {
+      return;
+    }
   }
   display_->Flush();
 }
@@ -593,6 +597,8 @@ void X11Window::Dismiss() {
 }
 
 void X11Window::HandleEvent(xcb_generic_event_t* event) {
+  // Delegate callbacks may destroy the window.
+  std::weak_ptr<bool> alive = alive_;
   switch (event->response_type & 0x7f) {
     case XCB_CONFIGURE_NOTIFY:
       HandleConfigure(reinterpret_cast<xcb_configure_notify_event_t*>(event));
@@ -600,12 +606,16 @@ void X11Window::HandleEvent(xcb_generic_event_t* event) {
     case XCB_MAP_NOTIFY:
       mapped_ = true;
       UpdateNetWmState();
-      display_->OnWindowMapped(this);
+      if (!alive.expired()) {
+        display_->OnWindowMapped(this);
+      }
       break;
     case XCB_UNMAP_NOTIFY:
       mapped_ = false;
       UpdateNetWmState();
-      display_->OnWindowMapped(this);
+      if (!alive.expired()) {
+        display_->OnWindowMapped(this);
+      }
       break;
     case XCB_EXPOSE:
       if (reinterpret_cast<xcb_expose_event_t*>(event)->count == 0) {
@@ -643,7 +653,11 @@ void X11Window::HandleConfigure(xcb_configure_notify_event_t* event) {
     root_x_ = x;
     root_y_ = y;
   }
+  std::weak_ptr<bool> alive = alive_;
   UpdateDisplayId();
+  if (alive.expired()) {
+    return;
+  }
 
   if (event->width == physical_width_ && event->height == physical_height_) {
     return;
@@ -703,7 +717,11 @@ void X11Window::HandlePresentEvent(xcb_generic_event_t* event) {
       if (monitor != nullptr && monitor->output.refresh_rate > 0) {
         refresh_ns = static_cast<uint64_t>(1e9 / monitor->output.refresh_rate);
       }
+      std::weak_ptr<bool> alive = alive_;
       delegate_->OnWindowPresented(complete->ust * 1000, refresh_ns);
+      if (alive.expired()) {
+        return;
+      }
     }
     delegate_->OnWindowFrameDone();
   }
@@ -712,7 +730,11 @@ void X11Window::HandlePresentEvent(xcb_generic_event_t* event) {
 void X11Window::OnScaleChanged() {
   // Keep the logical size, so the content is the same size on screen.
   if (!maximized_ && !fullscreen_) {
+    std::weak_ptr<bool> alive = alive_;
     ResizeWindow();
+    if (alive.expired()) {
+      return;
+    }
   } else {
     double scale = display_->scale();
     width_ =
@@ -725,7 +747,11 @@ void X11Window::OnScaleChanged() {
 }
 
 void X11Window::OnMonitorsChanged() {
+  std::weak_ptr<bool> alive = alive_;
   UpdateDisplayId();
+  if (alive.expired()) {
+    return;
+  }
   delegate_->OnWindowDisplayChanged();
 }
 
@@ -815,7 +841,11 @@ void X11Window::SetSize(int width, int height) {
   }
   width_ = width;
   height_ = height;
+  std::weak_ptr<bool> alive = alive_;
   ResizeWindow();
+  if (alive.expired()) {
+    return;
+  }
   delegate_->OnWindowConfigure();
 }
 
@@ -827,7 +857,11 @@ void X11Window::ResizeToContent(int width, int height) {
   }
   width_ = width;
   height_ = height;
+  std::weak_ptr<bool> alive = alive_;
   ResizeWindow();
+  if (alive.expired()) {
+    return;
+  }
   delegate_->OnWindowStateChanged();
 }
 
@@ -841,7 +875,11 @@ void X11Window::SetSizeLimits(const SizeLimits& limits) {
   int height = height_;
   ClampSize(&width, &height);
   if (width != width_ || height != height_) {
+    std::weak_ptr<bool> alive = alive_;
     SetSize(width, height);
+    if (alive.expired()) {
+      return;
+    }
   }
   display_->Flush();
 }
@@ -921,7 +959,11 @@ void X11Window::SetPositioner(const Positioner& positioner) {
     return;
   }
   positioner_ = positioner;
+  std::weak_ptr<bool> alive = alive_;
   PositionPopup();
+  if (alive.expired()) {
+    return;
+  }
   display_->Flush();
 }
 
