@@ -4,6 +4,7 @@
 
 import '../../artifacts.dart';
 import '../../base/file_system.dart';
+import '../../base/logger.dart';
 import '../../build_info.dart';
 import '../../convert.dart';
 import '../../devfs.dart';
@@ -20,6 +21,9 @@ import 'native_assets.dart';
 
 /// The only files/subdirectories we care out.
 const _kLinuxArtifacts = <String>['libflutter_linux_gtk.so'];
+
+/// The files used by the next Linux embedder.
+const _kLinuxNextArtifacts = <String>['libflutter_linux.so'];
 
 const _kLinuxDepfile = 'linux_engine_sources.d';
 
@@ -53,20 +57,23 @@ class UnpackLinux extends Target {
       throw MissingDefineException(kBuildMode, name);
     }
     final buildMode = BuildMode.fromCliName(buildModeEnvironment);
+    final linuxNext = environment.defines[kLinuxNext] == 'true';
     final String engineSourcePath = environment.artifacts.getArtifactPath(
       Artifact.linuxDesktopPath,
       mode: buildMode,
       platform: targetPlatform,
     );
-    final String headersPath = environment.artifacts.getArtifactPath(
-      Artifact.linuxHeaders,
-      mode: buildMode,
-      platform: targetPlatform,
-    );
+    final String headersPath = linuxNext
+        ? environment.fileSystem.path.join(engineSourcePath, 'linux_next', 'flutter_linux')
+        : environment.artifacts.getArtifactPath(
+            Artifact.linuxHeaders,
+            mode: buildMode,
+            platform: targetPlatform,
+          );
     final Directory outputDirectory = environment.fileSystem.directory(
       environment.fileSystem.path.join(
         environment.projectDir.path,
-        'linux',
+        linuxNext ? 'linux_next' : 'linux',
         'flutter',
         'ephemeral',
       ),
@@ -75,8 +82,13 @@ class UnpackLinux extends Target {
       fileSystem: environment.fileSystem,
       engineSourcePath: engineSourcePath,
       outputDirectory: outputDirectory,
-      artifacts: _kLinuxArtifacts,
-      clientSourcePaths: <String>[headersPath],
+      artifacts: linuxNext ? _kLinuxNextArtifacts : _kLinuxArtifacts,
+      clientSourcePaths: <String>[
+        headersPath,
+        // The channels and codecs the runner and plugins are built with.
+        if (linuxNext)
+          environment.fileSystem.path.join(engineSourcePath, 'linux_next', 'cpp_client_wrapper'),
+      ],
       icuDataPath: environment.artifacts.getArtifactPath(
         Artifact.icuData,
         platform: targetPlatform,
@@ -129,7 +141,11 @@ abstract class BundleLinuxAssets extends Target {
           .childFile('app.dill')
           .copySync(outputDirectory.childFile('kernel_blob.bin').path);
     }
-    final String versionInfo = getVersionInfo(environment.defines);
+    final String versionInfo = getVersionInfo(
+      environment.defines,
+      fileSystem: environment.fileSystem,
+      logger: environment.logger,
+    );
     final DartHooksResult dartHookResult = await LinkHooks.loadHookResult(environment);
     final Depfile depfile = await copyAssets(
       environment,
@@ -152,9 +168,14 @@ abstract class BundleLinuxAssets extends Target {
   }
 
   /// Return json encoded string that contains data about version for package_info
-  String getVersionInfo(Map<String, String> defines) {
-    final versionInfo =
-        jsonDecode(FlutterProject.current().getVersionInfo()) as Map<String, dynamic>;
+  String getVersionInfo(
+    Map<String, String> defines, {
+    required FileSystem fileSystem,
+    required Logger logger,
+  }) {
+    final versionInfo = jsonDecode(
+      FlutterProject.current(fileSystem, logger: logger).getVersionInfo(),
+    ) as Map<String, Object?>;
 
     if (defines.containsKey(kBuildNumber)) {
       versionInfo['build_number'] = defines[kBuildNumber];

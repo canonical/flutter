@@ -4,14 +4,14 @@
 
 #include <flutter_linux/flutter_linux.h>
 
-#include <cstdio>
+#include <iostream>
 
 #include "flutter/generated_plugin_registrant.h"
 
 int main(int argc, char** argv) {
   auto application = flutter::FlutterDesktopApplication::create();
   if (!application) {
-    fprintf(stderr, "Failed to connect to Wayland compositor\n");
+    std::cerr << "Failed to connect to Wayland compositor\n";
     return 1;
   }
   application->set_application_id(APPLICATION_ID);
@@ -25,14 +25,14 @@ int main(int argc, char** argv) {
 
   auto engine = flutter::FlutterDesktopEngine::create(application, properties);
   if (!engine) {
-    fprintf(stderr, "Failed to create Flutter engine\n");
+    std::cerr << "Failed to create Flutter engine\n";
     return 1;
   }
   RegisterPlugins(*engine);
 
   // The application creates its windows using the windowing API.
   if (!engine->run()) {
-    fprintf(stderr, "Failed to run Flutter engine\n");
+    std::cerr << "Failed to run Flutter engine\n";
     return 1;
   }
 

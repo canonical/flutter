@@ -18,10 +18,21 @@ import 'linux_workflow.dart';
 
 /// A device that represents a desktop Linux target.
 class LinuxDevice extends DesktopDevice {
-  LinuxDevice({required this._analytics, required super.toolContext})
-    : super('linux', platformType: PlatformType.linux, ephemeral: false);
+  LinuxDevice({
+    required this._analytics,
+    required this._featureFlags,
+    required super.toolContext,
+    this.linuxNext = false,
+  }) : super(
+         linuxNext ? 'linux-next' : 'linux',
+         platformType: PlatformType.linux,
+         ephemeral: false,
+       );
 
   final Analytics _analytics;
+  final FeatureFlags _featureFlags;
+
+  final bool linuxNext;
 
   @override
   Future<bool> isSupported() async => true;
@@ -30,7 +41,7 @@ class LinuxDevice extends DesktopDevice {
   bool get supportsFlavors => true;
 
   @override
-  String get name => 'Linux';
+  String get name => linuxNext ? 'Linux Next' : 'Linux';
 
   @override
   late final Future<TargetPlatform> targetPlatform = () async {
@@ -44,12 +55,15 @@ class LinuxDevice extends DesktopDevice {
   }();
 
   @override
-  Future<CpuArch> get cpuArch async => CpuArch.fromHostPlatform(toolContext.os.hostPlatform);
+  Future<CpuArch> get cpuArch async => toolContext.os.hostPlatform.cpuArch;
 
   @override
   bool isSupportedForProject(FlutterProject flutterProject) {
-    return flutterProject.linux.existsSync();
+    return _linuxProject(flutterProject).existsSync();
   }
+
+  LinuxProject _linuxProject(FlutterProject flutterProject) =>
+      linuxNext ? flutterProject.linuxNext : flutterProject.linux;
 
   @override
   Future<void> buildForDevice({
@@ -59,9 +73,10 @@ class LinuxDevice extends DesktopDevice {
   }) async {
     final ToolContext(:FileSystem fs, :FlutterProjectFactory projectFactory) = toolContext;
     await buildLinux(
-      projectFactory.fromDirectory(fs.currentDirectory).linux,
+      _linuxProject(projectFactory.fromDirectory(fs.currentDirectory)),
       buildInfo,
       analytics: _analytics,
+      featureFlags: _featureFlags,
       target: mainPath,
       targetPlatform: await targetPlatform,
       toolContext: toolContext,
@@ -70,6 +85,14 @@ class LinuxDevice extends DesktopDevice {
 
   @override
   String executablePathForDevice(covariant LinuxApp package, BuildInfo buildInfo) {
+    // The package is created from the linux project, so use the same app built
+    // from the linux_next project instead.
+    if (linuxNext && package is BuildableLinuxApp) {
+      package = BuildableLinuxApp(
+        project: package.project.parent.linuxNext,
+        toolContext: toolContext,
+      );
+    }
     return package.executable(buildInfo.mode, buildInfo.flavor);
   }
 }
@@ -77,12 +100,13 @@ class LinuxDevice extends DesktopDevice {
 class LinuxDevices extends PollingDeviceDiscovery {
   LinuxDevices({
     required this._analytics,
-    required FeatureFlags featureFlags,
+    required this._featureFlags,
     required ToolContext super.toolContext,
-  }) : _linuxWorkflow = LinuxWorkflow(platform: toolContext.platform, featureFlags: featureFlags),
+  }) : _linuxWorkflow = LinuxWorkflow(platform: toolContext.platform, featureFlags: _featureFlags),
        super('linux devices');
 
   final Analytics _analytics;
+  final FeatureFlags _featureFlags;
   final LinuxWorkflow _linuxWorkflow;
 
   @override
@@ -99,12 +123,20 @@ class LinuxDevices extends PollingDeviceDiscovery {
     if (!canListAnything) {
       return const <Device>[];
     }
-    return <Device>[LinuxDevice(analytics: _analytics, toolContext: toolContext)];
+    return <Device>[
+      LinuxDevice(analytics: _analytics, featureFlags: _featureFlags, toolContext: toolContext),
+      LinuxDevice(
+        analytics: _analytics,
+        featureFlags: _featureFlags,
+        toolContext: toolContext,
+        linuxNext: true,
+      ),
+    ];
   }
 
   @override
   Future<List<String>> getDiagnostics() async => const <String>[];
 
   @override
-  List<String> get wellKnownIds => const <String>['linux'];
+  List<String> get wellKnownIds => const <String>['linux', 'linux-next'];
 }

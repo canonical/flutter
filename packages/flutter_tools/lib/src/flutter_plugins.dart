@@ -861,6 +861,44 @@ void fl_register_plugins(FlPluginRegistry* registry) {
 }
 ''';
 
+const _linuxNextPluginRegistryHeaderTemplate = '''
+//
+//  Generated file. Do not edit.
+//
+
+// clang-format off
+
+#ifndef GENERATED_PLUGIN_REGISTRANT_
+#define GENERATED_PLUGIN_REGISTRANT_
+
+#include <flutter_linux/flutter_linux.h>
+
+// Adds the Flutter plugins to |engine|.
+void RegisterPlugins(flutter::FlutterDesktopEngine& engine);
+
+#endif  // GENERATED_PLUGIN_REGISTRANT_
+''';
+
+const _linuxNextPluginRegistryImplementationTemplate = '''
+//
+//  Generated file. Do not edit.
+//
+
+// clang-format off
+
+#include "generated_plugin_registrant.h"
+
+{{#methodChannelPlugins}}
+#include <{{name}}/{{filename}}.h>
+{{/methodChannelPlugins}}
+
+void RegisterPlugins(flutter::FlutterDesktopEngine& engine) {
+{{#methodChannelPlugins}}
+  {{class}}RegisterWithEngine(engine);
+{{/methodChannelPlugins}}
+}
+''';
+
 const _pluginCmakefileTemplate = r'''
 #
 # Generated file, do not edit.
@@ -1038,6 +1076,7 @@ String _cmakeRelativePluginSymlinkDirectoryPath(CmakeBasedProject project) {
 
 Future<void> _writeLinuxPluginFiles(
   FlutterProject project,
+  LinuxProject linuxProject,
   List<Plugin> plugins, {
   required Logger logger,
   required TemplateRenderer templateRenderer,
@@ -1062,16 +1101,17 @@ Future<void> _writeLinuxPluginFiles(
     'os': 'linux',
     'methodChannelPlugins': linuxMethodChannelPlugins,
     'ffiPlugins': linuxFfiPlugins,
-    'pluginsDir': _cmakeRelativePluginSymlinkDirectoryPath(project.linux),
+    'pluginsDir': _cmakeRelativePluginSymlinkDirectoryPath(linuxProject),
   };
   await _writeLinuxPluginRegistrant(
-    project.linux.managedDirectory,
+    linuxProject.managedDirectory,
     context,
+    linuxNext: linuxProject.isLinuxNext,
     logger: logger,
     templateRenderer: templateRenderer,
   );
   await _writePluginCmakefile(
-    project.linux.generatedPluginCmakeFile,
+    linuxProject.generatedPluginCmakeFile,
     context,
     templateRenderer,
     logger: logger,
@@ -1081,18 +1121,21 @@ Future<void> _writeLinuxPluginFiles(
 Future<void> _writeLinuxPluginRegistrant(
   Directory destination,
   Map<String, Object> templateContext, {
+  required bool linuxNext,
   required Logger logger,
   required TemplateRenderer templateRenderer,
 }) async {
   await _renderTemplateToFile(
-    _linuxPluginRegistryHeaderTemplate,
+    linuxNext ? _linuxNextPluginRegistryHeaderTemplate : _linuxPluginRegistryHeaderTemplate,
     templateContext,
     destination.childFile('generated_plugin_registrant.h'),
     templateRenderer,
     logger: logger,
   );
   await _renderTemplateToFile(
-    _linuxPluginRegistryImplementationTemplate,
+    linuxNext
+        ? _linuxNextPluginRegistryImplementationTemplate
+        : _linuxPluginRegistryImplementationTemplate,
     templateContext,
     destination.childFile('generated_plugin_registrant.cc'),
     templateRenderer,
@@ -1330,14 +1373,18 @@ void createPluginSymlinks(
       platform: platform,
     );
   }
-  if (featureFlags.isLinuxEnabled && project.linux.existsSync()) {
-    _createPlatformPluginSymlinks(
-      project.linux.pluginSymlinkDirectory,
-      platformPlugins[project.linux.pluginConfigKey] as List<Object?>?,
-      force: force,
-      os: os,
-      platform: platform,
-    );
+  if (featureFlags.isLinuxEnabled) {
+    for (final linuxProject in <LinuxProject>[project.linux, project.linuxNext]) {
+      if (linuxProject.existsSync()) {
+        _createPlatformPluginSymlinks(
+          linuxProject.pluginSymlinkDirectory,
+          platformPlugins[linuxProject.pluginConfigKey] as List<Object?>?,
+          force: force,
+          os: os,
+          platform: platform,
+        );
+      }
+    }
   }
 }
 
@@ -1607,12 +1654,20 @@ Future<void> injectPlugins(
     );
   }
   if (linuxPlatform) {
-    await _writeLinuxPluginFiles(
-      project,
-      filteredPluginsByPlatform[LinuxPlugin.kConfigKey]!,
-      logger: logger,
-      templateRenderer: templateRenderer,
-    );
+    // The linux_next project for the next Linux embedder, if there is one,
+    // gets its own registrant using that embedder's API.
+    for (final linuxProject in <LinuxProject>[
+      if (project.linux.existsSync() || !project.linuxNext.existsSync()) project.linux,
+      if (project.linuxNext.existsSync()) project.linuxNext,
+    ]) {
+      await _writeLinuxPluginFiles(
+        project,
+        linuxProject,
+        filteredPluginsByPlatform[LinuxPlugin.kConfigKey]!,
+        logger: logger,
+        templateRenderer: templateRenderer,
+      );
+    }
   }
   if (windowsPlatform) {
     await writeWindowsPluginFiles(

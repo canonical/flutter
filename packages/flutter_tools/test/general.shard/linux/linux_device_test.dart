@@ -28,6 +28,7 @@ void main() {
   testWithoutContext('LinuxDevice defaults', () async {
     final device = LinuxDevice(
       analytics: const NoOpAnalytics(),
+      featureFlags: TestFeatureFlags(isLinuxEnabled: true),
       toolContext: FakeToolContext(
         fs: MemoryFileSystem.test(),
         logger: BufferLogger.test(),
@@ -55,6 +56,7 @@ void main() {
   testWithoutContext('LinuxDevice on arm64 hosts is arm64', () async {
     final deviceArm64Host = LinuxDevice(
       analytics: const NoOpAnalytics(),
+      featureFlags: TestFeatureFlags(isLinuxEnabled: true),
       toolContext: FakeToolContext(
         fs: MemoryFileSystem.test(),
         logger: BufferLogger.test(),
@@ -112,11 +114,11 @@ void main() {
           processManager: FakeProcessManager.any(),
         ),
       ).devices(),
-      hasLength(1),
+      hasLength(2),
     );
   });
 
-  testWithoutContext('LinuxDevice has well known id "linux"', () async {
+  testWithoutContext('LinuxDevice has well known ids "linux" and "linux-next"', () async {
     expect(
       LinuxDevices(
         analytics: const NoOpAnalytics(),
@@ -129,7 +131,7 @@ void main() {
           processManager: FakeProcessManager.any(),
         ),
       ).wellKnownIds,
-      <String>['linux'],
+      <String>['linux', 'linux-next'],
     );
   });
 
@@ -146,7 +148,7 @@ void main() {
         processManager: FakeProcessManager.any(),
       ),
     ).discoverDevices(timeout: const Duration(seconds: 10));
-    expect(devices, hasLength(1));
+    expect(devices, hasLength(2));
   });
 
   testWithoutContext('LinuxDevice.isSupportedForProject is true with editable host app', () async {
@@ -158,6 +160,7 @@ void main() {
     expect(
       LinuxDevice(
         analytics: const NoOpAnalytics(),
+        featureFlags: TestFeatureFlags(isLinuxEnabled: true),
         toolContext: FakeToolContext(
           fs: fileSystem,
           logger: BufferLogger.test(),
@@ -177,6 +180,7 @@ void main() {
     expect(
       LinuxDevice(
         analytics: const NoOpAnalytics(),
+        featureFlags: TestFeatureFlags(isLinuxEnabled: true),
         toolContext: FakeToolContext(
           fs: fileSystem,
           logger: BufferLogger.test(),
@@ -188,12 +192,37 @@ void main() {
     );
   });
 
+  testWithoutContext('Linux Next device is only supported with a linux_next host app', () async {
+    final FileSystem fileSystem = MemoryFileSystem.test();
+    fileSystem.file('pubspec.yaml').createSync();
+    fileSystem.directory('linux').createSync();
+    final FlutterProject flutterProject = setUpFlutterProject(fileSystem.currentDirectory);
+    final device = LinuxDevice(
+      analytics: const NoOpAnalytics(),
+      featureFlags: TestFeatureFlags(isLinuxEnabled: true),
+      toolContext: FakeToolContext(
+        fs: fileSystem,
+        logger: BufferLogger.test(),
+        os: FakeOperatingSystemUtils(),
+        processManager: FakeProcessManager.any(),
+      ),
+      linuxNext: true,
+    );
+
+    expect(device.id, 'linux-next');
+    expect(device.isSupportedForProject(flutterProject), false);
+
+    fileSystem.directory('linux_next').createSync();
+    expect(device.isSupportedForProject(flutterProject), true);
+  });
+
   testWithoutContext(
     'LinuxDevice.executablePathForDevice uses the correct package executable',
     () async {
       final mockApp = FakeLinuxApp();
       final device = LinuxDevice(
         analytics: const NoOpAnalytics(),
+        featureFlags: TestFeatureFlags(isLinuxEnabled: true),
         toolContext: FakeToolContext(
           fs: MemoryFileSystem.test(),
           logger: BufferLogger.test(),
@@ -243,6 +272,7 @@ void main() {
         ]);
         final device = LinuxDevice(
           analytics: fakeAnalytics,
+          featureFlags: TestFeatureFlags(isLinuxEnabled: true),
           toolContext: FakeToolContext(
             cache: Cache.test(processManager: FakeProcessManager.any(), flutterRoot: '/flutter'),
             fs: fileSystem,
@@ -284,6 +314,7 @@ FlutterProject setUpFlutterProject(Directory directory) {
   final flutterProjectFactory = FlutterProjectFactory(
     fileSystem: directory.fileSystem,
     logger: BufferLogger.test(),
+    config: FakeConfig(),
   );
   return flutterProjectFactory.fromDirectory(directory);
 }

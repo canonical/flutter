@@ -1,13 +1,13 @@
 #include <flutter_linux/flutter_linux.h>
 
-#include <cstdio>
+#include <iostream>
 
 #include "flutter/generated_plugin_registrant.h"
 
 int main(int argc, char** argv) {
   auto application = flutter::FlutterDesktopApplication::create();
   if (!application) {
-    fprintf(stderr, "Failed to connect to Wayland compositor\n");
+    std::cerr << "Failed to connect to Wayland compositor\n";
     return 1;
   }
 
@@ -22,20 +22,20 @@ int main(int argc, char** argv) {
 
   auto engine = flutter::FlutterDesktopEngine::create(application, properties);
   if (!engine) {
-    fprintf(stderr, "Failed to create Flutter engine\n");
+    std::cerr << "Failed to create Flutter engine\n";
     return 1;
   }
   RegisterPlugins(*engine);
 
   auto view = flutter::FlutterDesktopView::create(engine, 1280, 720);
   if (!view) {
-    fprintf(stderr, "Failed to create Flutter view\n");
+    std::cerr << "Failed to create Flutter view\n";
     return 1;
   }
   view->set_title(WINDOW_TITLE);
 
   if (!engine->run()) {
-    fprintf(stderr, "Failed to run Flutter engine\n");
+    std::cerr << "Failed to run Flutter engine\n";
     return 1;
   }
 

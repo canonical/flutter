@@ -35,6 +35,7 @@ const kAllCreatePlatforms = <String>[
   'android',
   'windows',
   'linux',
+  'linux_next',
   'macos',
   'web',
   'darwin',
@@ -47,8 +48,8 @@ const _kDefaultPlatformArgumentHelp =
 
 /// Common behavior for `flutter create` and `flutter widget-preview start` commands.
 mixin CreateBase on FlutterCommand {
-  @override
-  ToolContext get toolContext => super.toolContext!;
+  @protected
+  TemplatePathProvider get templatePathProvider;
 
   @protected
   TemplateRenderer get templateRenderer => const MustacheTemplateRenderer();
@@ -358,11 +359,13 @@ mixin CreateBase on FlutterCommand {
     bool withSwiftPackageManager = false,
     bool withFfiPluginHook = false,
     bool withFfiPackage = false,
+    bool withPackage = false,
     bool withEmptyMain = false,
     bool ios = false,
     bool android = false,
     bool web = false,
     bool linux = false,
+    bool linuxNext = false,
     bool macos = false,
     bool windows = false,
     bool darwin = false,
@@ -412,7 +415,9 @@ mixin CreateBase on FlutterCommand {
       'withFfiPluginHook': withFfiPluginHook,
       'withPlatformChannelPluginHook': withPlatformChannelPluginHook,
       'withSwiftPackageManager': withSwiftPackageManager,
-      'withPluginHook': withFfiPluginHook || withFfiPackage || withPlatformChannelPluginHook,
+      'withPluginHook':
+          withFfiPluginHook || withFfiPackage || withPlatformChannelPluginHook || withPackage,
+      'withPackage': withPackage,
       'withEmptyMain': withEmptyMain,
       'withJava': androidLanguage == 'java',
       'androidLanguage': androidLanguage,
@@ -424,6 +429,7 @@ mixin CreateBase on FlutterCommand {
       'android': android,
       'web': web,
       'linux': linux,
+      'linuxNext': linuxNext,
       'macos': macos,
       'darwin': darwin,
       'sharedDarwinSource': darwin,
@@ -459,6 +465,7 @@ mixin CreateBase on FlutterCommand {
       templateName,
       fileSystem: fs,
       logger: logger,
+      templatePathProvider: templatePathProvider,
       templateRenderer: templateRenderer,
       templateManifest: _templateManifest,
     );
@@ -489,6 +496,7 @@ mixin CreateBase on FlutterCommand {
       directory,
       fileSystem: fs,
       logger: logger,
+      templatePathProvider: templatePathProvider,
       templateRenderer: templateRenderer,
       templateManifest: _templateManifest,
     );
