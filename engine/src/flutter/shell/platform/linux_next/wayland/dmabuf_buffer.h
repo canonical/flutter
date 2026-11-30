@@ -12,8 +12,8 @@
 #include "flutter/fml/macros.h"
 #include "flutter/shell/platform/linux_next/dmabuf_image.h"
 #include "flutter/shell/platform/linux_next/render_buffer.h"
-#include "flutter/shell/platform/linux_next/wayland/protocols/linux-dmabuf-v1-client-protocol.h"
-#include "flutter/shell/platform/linux_next/wayland/protocols/wayland-client-protocol.h"
+#include "flutter/shell/platform/linux_next/third_party/wayland_protocols/linux-dmabuf-v1-client-protocol.h"
+#include "flutter/shell/platform/linux_next/third_party/wayland_protocols/wayland-client-protocol.h"
 
 namespace flutter {
 

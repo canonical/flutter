@@ -23,10 +23,6 @@ _pkg_configs = [
     packages = [ "libdrm" ]
   },
   {
-    name = "wayland_client"
-    packages = [ "wayland-client" ]
-  },
-  {
     name = "xcb"
     packages = [
       "xcb",

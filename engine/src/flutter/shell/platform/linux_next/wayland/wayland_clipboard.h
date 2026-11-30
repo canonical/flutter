@@ -15,7 +15,7 @@
 #include "flutter/fml/unique_fd.h"
 #include "flutter/shell/platform/linux_next/clipboard.h"
 #include "flutter/shell/platform/linux_next/event_loop.h"
-#include "flutter/shell/platform/linux_next/wayland/protocols/wayland-client-protocol.h"
+#include "flutter/shell/platform/linux_next/third_party/wayland_protocols/wayland-client-protocol.h"
 #include "flutter/shell/platform/linux_next/wayland/wayland_seat.h"
 
 namespace flutter {

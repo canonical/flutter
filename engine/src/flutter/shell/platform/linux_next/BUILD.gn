@@ -23,54 +23,6 @@ _public_headers = [
   "public/flutter_linux_abi.h",
 ]
 
-# Wayland protocols used by the embedder. The bindings are generated with an
-# in-tree scanner so the generated code is compatible with the libwayland in
-# the sysroot. The core protocol is included so core interfaces can be used at
-# newer versions than the installed libwayland supports.
-_wayland_protocols = [
-  "wayland/protocols/alpha-modifier-v1.xml",
-  "wayland/protocols/cursor-shape-v1.xml",
-  "wayland/protocols/fifo-v1.xml",
-  "wayland/protocols/fractional-scale-v1.xml",
-  "wayland/protocols/linux-dmabuf-v1.xml",
-  "wayland/protocols/linux-drm-syncobj-v1.xml",
-  "wayland/protocols/pointer-gestures-unstable-v1.xml",
-  "wayland/protocols/presentation-time.xml",
-  "wayland/protocols/tablet-v2.xml",
-  "wayland/protocols/text-input-unstable-v3.xml",
-  "wayland/protocols/viewporter.xml",
-  "wayland/protocols/wayland.xml",
-  "wayland/protocols/xdg-activation-v1.xml",
-  "wayland/protocols/xdg-decoration-unstable-v1.xml",
-  "wayland/protocols/xdg-dialog-v1.xml",
-  "wayland/protocols/xdg-output-unstable-v1.xml",
-  "wayland/protocols/xdg-shell.xml",
-  "wayland/protocols/xdg-system-bell-v1.xml",
-]
-
-action_foreach("wayland_protocols_generate") {
-  script = "wayland/tools/wayland_scanner.py"
-  sources = _wayland_protocols
-  _header =
-      "$target_gen_dir/wayland/protocols/{{source_name_part}}-client-protocol.h"
-  _code = "$target_gen_dir/wayland/protocols/{{source_name_part}}-protocol.c"
-  outputs = [
-    _header,
-    _code,
-  ]
-  args = [
-    "{{source}}",
-    rebase_path(_header, root_build_dir),
-    rebase_path(_code, root_build_dir),
-  ]
-}
-
-source_set("wayland_protocols") {
-  sources = get_target_outputs(":wayland_protocols_generate")
-  public_configs = [ "//flutter/shell/platform/linux_next/config:wayland_client" ]
-  deps = [ ":wayland_protocols_generate" ]
-}
-
 # The public headers are a separate source set since client code is allowed to
 # depend on them, but none of the rest of the code.
 source_set("flutter_linux_headers") {
@@ -265,10 +217,10 @@ source_set("flutter_linux_sources") {
 
   public_deps = [
     ":flutter_linux_headers",
-    ":wayland_protocols",
     "//flutter/fml",
     "//flutter/shell/platform/common:common_cpp_enums",
     "//flutter/shell/platform/embedder:embedder_headers",
+    "//flutter/shell/platform/linux_next/third_party/wayland_protocols",
   ]
 
   deps = [

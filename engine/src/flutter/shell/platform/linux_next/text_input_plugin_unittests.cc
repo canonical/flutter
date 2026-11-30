@@ -5,7 +5,7 @@
 #include "flutter/shell/platform/linux_next/text_input_plugin.h"
 
 #include "flutter/shell/platform/linux_next/fake_platform_messenger.h"
-#include "flutter/shell/platform/linux_next/wayland/protocols/text-input-unstable-v3-client-protocol.h"
+#include "flutter/shell/platform/linux_next/third_party/wayland_protocols/text-input-unstable-v3-client-protocol.h"
 #include "gtest/gtest.h"
 
 namespace flutter {

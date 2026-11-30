@@ -11,8 +11,8 @@
 #include "flutter/shell/platform/linux_next/key_event_converter.h"
 // Provides the wl_pointer_axis_source and wp_cursor_shape_device_v1 values
 // used by all display backends.
-#include "flutter/shell/platform/linux_next/wayland/protocols/cursor-shape-v1-client-protocol.h"
-#include "flutter/shell/platform/linux_next/wayland/protocols/wayland-client-protocol.h"
+#include "flutter/shell/platform/linux_next/third_party/wayland_protocols/cursor-shape-v1-client-protocol.h"
+#include "flutter/shell/platform/linux_next/third_party/wayland_protocols/wayland-client-protocol.h"
 #include "flutter/shell/platform/linux_next/xkb.h"
 
 namespace flutter {

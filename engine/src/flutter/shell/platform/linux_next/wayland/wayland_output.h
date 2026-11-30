@@ -10,8 +10,8 @@
 #include <string>
 
 #include "flutter/fml/macros.h"
-#include "flutter/shell/platform/linux_next/wayland/protocols/wayland-client-protocol.h"
-#include "flutter/shell/platform/linux_next/wayland/protocols/xdg-output-unstable-v1-client-protocol.h"
+#include "flutter/shell/platform/linux_next/third_party/wayland_protocols/wayland-client-protocol.h"
+#include "flutter/shell/platform/linux_next/third_party/wayland_protocols/xdg-output-unstable-v1-client-protocol.h"
 
 namespace flutter {
 

@@ -16,9 +16,9 @@
 #include "flutter/shell/platform/linux_next/event_loop.h"
 #include "flutter/shell/platform/linux_next/input_handler.h"
 #include "flutter/shell/platform/linux_next/key_event_converter.h"
-#include "flutter/shell/platform/linux_next/wayland/protocols/cursor-shape-v1-client-protocol.h"
-#include "flutter/shell/platform/linux_next/wayland/protocols/pointer-gestures-unstable-v1-client-protocol.h"
-#include "flutter/shell/platform/linux_next/wayland/protocols/wayland-client-protocol.h"
+#include "flutter/shell/platform/linux_next/third_party/wayland_protocols/cursor-shape-v1-client-protocol.h"
+#include "flutter/shell/platform/linux_next/third_party/wayland_protocols/pointer-gestures-unstable-v1-client-protocol.h"
+#include "flutter/shell/platform/linux_next/third_party/wayland_protocols/wayland-client-protocol.h"
 #include "flutter/shell/platform/linux_next/wayland/wayland_text_input.h"
 #include "flutter/shell/platform/linux_next/xkb.h"
 

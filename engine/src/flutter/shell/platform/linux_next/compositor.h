@@ -23,9 +23,9 @@
 #include "flutter/shell/platform/linux_next/platform_view.h"
 #include "flutter/shell/platform/linux_next/platform_view_geometry.h"
 #include "flutter/shell/platform/linux_next/render_buffer.h"
+#include "flutter/shell/platform/linux_next/third_party/wayland_protocols/wayland-client-protocol.h"
 #include "flutter/shell/platform/linux_next/vulkan_device.h"
 #include "flutter/shell/platform/linux_next/wayland/drm_timeline.h"
-#include "flutter/shell/platform/linux_next/wayland/protocols/wayland-client-protocol.h"
 #include "flutter/shell/platform/linux_next/wayland/wayland_display.h"
 #include "flutter/shell/platform/linux_next/window.h"
 

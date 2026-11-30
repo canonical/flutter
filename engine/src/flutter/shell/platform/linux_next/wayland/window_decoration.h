@@ -14,8 +14,8 @@
 
 #include "flutter/fml/macros.h"
 #include "flutter/shell/platform/linux_next/platform_view_geometry.h"
+#include "flutter/shell/platform/linux_next/third_party/wayland_protocols/wayland-client-protocol.h"
 #include "flutter/shell/platform/linux_next/wayland/decoration_renderer.h"
-#include "flutter/shell/platform/linux_next/wayland/protocols/wayland-client-protocol.h"
 #include "flutter/shell/platform/linux_next/wayland/wayland_display.h"
 #include "flutter/shell/platform/linux_next/wayland/wayland_seat.h"
 
