@@ -1,6 +1,6 @@
 #!/bin/bash
 #
-# Runs the demo with the new embedder from this branch. Build it first with
+# Runs the demo with the next embedder. Build it first with
 # build_demo.sh. Arguments are passed to the app, e.g. --mode=heavy.
 
 bundle="$(dirname "${BASH_SOURCE[0]}")/build/demo/new"

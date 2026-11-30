@@ -7,6 +7,7 @@ import 'dart:io';
 
 import 'package:gen_keycodes/android_code_gen.dart';
 import 'package:gen_keycodes/base_code_gen.dart';
+import 'package:gen_keycodes/gtk_code_gen.dart';
 import 'package:gen_keycodes/ios_code_gen.dart';
 import 'package:gen_keycodes/linux_code_gen.dart';
 import 'package:gen_keycodes/logical_key_data.dart';
@@ -112,7 +113,23 @@ void main() {
     checkCommonOutput(output);
   });
   test('Generate Keycodes for Linux', () {
-    const platform = 'linux';
+    const platform = 'gtk';
+    final PlatformCodeGenerator codeGenerator = GtkCodeGenerator(
+      physicalData,
+      logicalData,
+      readDataFile(path.join(dataRoot, 'gtk_modifier_bit_mapping.json')),
+      readDataFile(path.join(dataRoot, 'gtk_lock_bit_mapping.json')),
+      keyGoals,
+    );
+    final String output = codeGenerator.generate();
+
+    expect(codeGenerator.outputPath(platform), endsWith('fl_key_mapping.g.cc'));
+    expect(output, contains('initialize_modifier_bit_to_checked_keys'));
+    expect(output, contains('initialize_lock_bit_to_checked_keys'));
+    checkCommonOutput(output);
+  });
+  test('Generate Keycodes for Linux Next', () {
+    const platform = 'linux_next';
     final PlatformCodeGenerator codeGenerator = LinuxCodeGenerator(
       physicalData,
       logicalData,
@@ -120,7 +137,7 @@ void main() {
     );
     final String output = codeGenerator.generate();
 
-    expect(codeGenerator.outputPath(platform), endsWith('key_mapping.g.cc'));
+    expect(codeGenerator.outputPath(platform), endsWith('linux_next/key_mapping.g.cc'));
     expect(output, contains('kXkbKeycodeToPhysicalKey'));
     expect(output, contains('kKeysymToLogicalKey'));
     checkCommonOutput(output);

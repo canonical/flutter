@@ -1,35 +1,13 @@
-#ifndef FLUTTER_PLUGIN_{{pluginClassCapitalSnakeCase}}_PRIVATE_H_
-#define FLUTTER_PLUGIN_{{pluginClassCapitalSnakeCase}}_PRIVATE_H_
-
-#include <flutter/binary_messenger.h>
 #include <flutter_linux/flutter_linux.h>
 
-#include <string>
+#include "include/{{projectName}}/{{pluginClassSnakeCase}}.h"
 
-#include "messages.g.h"
+// This file exposes some plugin internals for unit testing. See
+// https://github.com/flutter/flutter/issues/88724 for current limitations
+// in the unit-testable API.
 
-namespace {{projectName}} {
-
-// The plugin. An instance is created for each engine, and destroyed before
-// the engine is.
-class {{pluginClass}} : public flutter::FlutterDesktopPlugin,
-                        public {{pluginClass}}Api {
- public:
-  // Creates the plugin, handling messages from |messenger| if it is not null.
-  explicit {{pluginClass}}(flutter::BinaryMessenger* messenger);
-
-  ~{{pluginClass}}() override;
-
-  // Disallow copy and assign.
-  {{pluginClass}}(const {{pluginClass}}&) = delete;
-  {{pluginClass}}& operator=(const {{pluginClass}}&) = delete;
-
-  ErrorOr<std::string> GetPlatformVersion() override;
-
- private:
-  flutter::BinaryMessenger* messenger_;
-};
-
-}  // namespace {{projectName}}
-
-#endif  // FLUTTER_PLUGIN_{{pluginClassCapitalSnakeCase}}_PRIVATE_H_
+// Handles the getPlatformVersion method call, and returns the response as a
+// gchar* so that it can be inspected in tests.
+//
+// The caller is responsible for freeing the return value.
+gchar* {{pluginClassSnakeCase}}_get_platform_version();

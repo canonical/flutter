@@ -1,7 +1,7 @@
 # Embedder demo
 
-Compares the resource usage of the GTK Linux embedder on `master` with the new
-Linux embedder on this branch, using the same app.
+Compares the resource usage of the GTK Linux embedder with the next Linux
+embedder (`shell/platform/linux_next`), using the same app.
 
 The app shows one of two scenes, and its own resource usage, and that of the
 compositor, in a panel that updates each second:
@@ -50,10 +50,10 @@ Then build both versions:
 ./build_demo.sh
 ```
 
-This checks out `master` (the commit this branch is based on), builds the GTK
-engine and the app, then checks out this branch again and builds the new engine
-and the app. Your working tree must have no uncommitted changes. The bundles are
-copied to `build/demo/gtk` and `build/demo/new`.
+This builds both embedders in the profile engine, then builds the app with each.
+The GTK version is built from a temporary project created with `flutter create`,
+as the app only has a `linux_next` directory. The bundles are copied to
+`build/demo/gtk` and `build/demo/new`.
 
 ## Running
 
@@ -65,5 +65,5 @@ copied to `build/demo/gtk` and `build/demo/new`.
 Both accept `--scene=galaxy|app` and `--mode=idle|light|heavy`.
 
 Both windows are 900×720, so they fit side by side on a 1920 pixel wide (logical)
-display. The size is set in `linux/runner/main.cc`, and `build_demo.sh` uses the
+display. The size is set in `linux_next/runner/main.cc`, and `build_demo.sh` uses the
 same size for the GTK version.

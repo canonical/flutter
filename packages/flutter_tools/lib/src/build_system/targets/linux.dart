@@ -19,7 +19,7 @@ import 'icon_tree_shaker.dart';
 import 'native_assets.dart';
 
 /// The only files/subdirectories we care out.
-const _kLinuxArtifacts = <String>['libflutter_linux.so'];
+const _kLinuxArtifacts = <String>['libflutter_linux_gtk.so'];
 
 const _kLinuxDepfile = 'linux_engine_sources.d';
 
@@ -63,11 +63,6 @@ class UnpackLinux extends Target {
       mode: buildMode,
       platform: targetPlatform,
     );
-    final String clientWrapperPath = environment.artifacts.getArtifactPath(
-      Artifact.linuxCppClientWrapper,
-      mode: buildMode,
-      platform: targetPlatform,
-    );
     final Directory outputDirectory = environment.fileSystem.directory(
       environment.fileSystem.path.join(
         environment.projectDir.path,
@@ -81,7 +76,7 @@ class UnpackLinux extends Target {
       engineSourcePath: engineSourcePath,
       outputDirectory: outputDirectory,
       artifacts: _kLinuxArtifacts,
-      clientSourcePaths: <String>[headersPath, clientWrapperPath],
+      clientSourcePaths: <String>[headersPath],
       icuDataPath: environment.artifacts.getArtifactPath(
         Artifact.icuData,
         platform: targetPlatform,

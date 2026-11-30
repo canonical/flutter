@@ -15,7 +15,7 @@ migration:
     - platform: root
       create_revision: 98aa5dceb1acb04299026aaf22fa946fb34c2462
       base_revision: 98aa5dceb1acb04299026aaf22fa946fb34c2462
-    - platform: linux
+    - platform: linux_next
       create_revision: 98aa5dceb1acb04299026aaf22fa946fb34c2462
       base_revision: 98aa5dceb1acb04299026aaf22fa946fb34c2462
 

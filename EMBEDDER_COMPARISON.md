@@ -2,7 +2,7 @@
 
 This compares five embedders:
 
-- **New**: `flutter_linux`, the new embedder on branch `linux-next-test`.
+- **New**: `flutter_linux`, the next embedder in `shell/platform/linux_next`.
   C++, no toolkit. Wayland first, with X11 and DRM/KMS backends chosen at run
   time.
 - **Old**: `flutter_linux_gtk`, the GTK embedder on `master` at `56f0dcbb331`,
@@ -415,12 +415,12 @@ These are ordered by how much they affect apps:
 # Engines (profile, no LTO): in engine/src
 ./flutter/tools/gn --runtime-mode=profile --ccache --no-lto
 OUT=out/host_profile ./build.sh flutter/shell/platform/linux:linux \
-  flutter/shell/platform/linux:flutter_linux_archive gen_snapshot \
+  flutter/shell/platform/linux_next:linux_next gen_snapshot \
   flutter_patched_sdk dart-sdk
-# On master, the GTK archive target is flutter/shell/platform/linux:flutter_gtk.
 
-# App, built with each branch's flutter tool
+# App, with the GTK embedder and the next embedder
 flutter build linux --profile --local-engine=host_profile --local-engine-host=host_profile
+flutter build linux-next --profile --local-engine=host_profile --local-engine-host=host_profile
 
 # Measure (modes: idle, light, heavy)
 python3 /tmp/bench_src/harness.py build/linux/x64/profile/bundle/bench heavy 3

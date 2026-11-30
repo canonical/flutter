@@ -1,6 +1,6 @@
 #!/bin/bash
 #
-# Runs the demo with the GTK embedder from master. Build it first with
+# Runs the demo with the GTK embedder. Build it first with
 # build_demo.sh. Arguments are passed to the app, e.g. --mode=heavy.
 
 bundle="$(dirname "${BASH_SOURCE[0]}")/build/demo/gtk"

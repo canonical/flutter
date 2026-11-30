@@ -4,19 +4,6 @@
 
 import("//flutter/testing/testing.gni")
 
-if (is_linux) {
-  import("//build/config/linux/pkg_config.gni")
-
-  if (!is_minimal_linux) {
-    pkg_config("x11") {
-      packages = [ "x11" ]
-    }
-  } else {
-    config("x11") {
-    }
-  }
-}
-
 _public_headers = [ "public/flutter_glfw.h" ]
 
 # Any files that are built by clients (client_wrapper code, library headers for
@@ -79,7 +66,7 @@ source_set("flutter_glfw") {
   if (is_linux) {
     libs = [ "GL" ]
 
-    configs += [ ":x11" ]
+    configs += [ "//flutter/shell/platform/linux/config:x11" ]
   } else if (is_mac) {
     frameworks = [
       "CoreVideo.framework",

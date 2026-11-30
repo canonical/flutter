@@ -14,12 +14,14 @@
 //
 // See: https://github.com/flutter/flutter/issues/30701.
 
+import 'dart:ffi' as ffi;
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
 import '_window.dart';
 import '_window_linux.dart';
+import '_window_linux_next.dart';
 import '_window_macos.dart';
 import '_window_win32.dart';
 
@@ -34,10 +36,15 @@ WindowingOwner? createDefaultOwner() {
   if (Platform.isWindows) {
     return WindowingOwnerWin32();
   } else if (Platform.isLinux) {
-    return WindowingOwnerLinux();
+    return _isLinuxNext ? WindowingOwnerLinuxNext() : WindowingOwnerLinux();
   } else if (Platform.isMacOS) {
     return WindowingOwnerMacOS();
   } else {
     return null;
   }
 }
+
+// True if the app is running on the next Linux embedder, which exports the
+// windowing API. The GTK embedder doesn't.
+bool get _isLinuxNext =>
+    ffi.DynamicLibrary.process().providesSymbol('InternalFlutterLinux_WindowManager_Initialize');

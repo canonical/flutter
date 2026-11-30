@@ -833,8 +833,8 @@ const _linuxPluginRegistryHeaderTemplate = '''
 
 #include <flutter_linux/flutter_linux.h>
 
-// Adds the Flutter plugins to |engine|.
-void RegisterPlugins(flutter::FlutterDesktopEngine& engine);
+// Registers Flutter plugins.
+void fl_register_plugins(FlPluginRegistry* registry);
 
 #endif  // GENERATED_PLUGIN_REGISTRANT_
 ''';
@@ -852,9 +852,11 @@ const _linuxPluginRegistryImplementationTemplate = '''
 #include <{{name}}/{{filename}}.h>
 {{/methodChannelPlugins}}
 
-void RegisterPlugins(flutter::FlutterDesktopEngine& engine) {
+void fl_register_plugins(FlPluginRegistry* registry) {
 {{#methodChannelPlugins}}
-  {{class}}RegisterWithEngine(engine);
+  g_autoptr(FlPluginRegistrar) {{name}}_registrar =
+      fl_plugin_registry_get_registrar_for_plugin(registry, "{{class}}");
+  {{filename}}_register_with_registrar({{name}}_registrar);
 {{/methodChannelPlugins}}
 }
 ''';

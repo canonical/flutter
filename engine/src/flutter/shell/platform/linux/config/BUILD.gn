@@ -3,50 +3,39 @@
 # found in the LICENSE file.
 
 import("//build/config/linux/pkg_config.gni")
+import("//flutter/shell/platform/glfw/config.gni")
 
-# The only system libraries the Linux embedder depends on.
 _pkg_configs = [
   {
+    name = "x11"
+    package = "x11"
+  },
+  {
+    name = "gtk"
+    package = "gtk+-3.0"
+  },
+  {
     name = "egl"
-    packages = [ "egl" ]
+    package = "egl"
   },
   {
-    name = "gbm"
-    packages = [ "gbm" ]
-  },
-  {
-    name = "glesv2"
-    packages = [ "glesv2" ]
-  },
-  {
-    name = "libdrm"
-    packages = [ "libdrm" ]
+    name = "epoxy"
+    package = "epoxy"
   },
   {
     name = "wayland_client"
-    packages = [ "wayland-client" ]
+    package = "wayland-client"
   },
   {
-    name = "xcb"
-    packages = [
-      "xcb",
-      "xcb-dri3",
-      "xcb-present",
-      "xcb-randr",
-      "xcb-shape",
-      "xcb-shm",
-    ]
-  },
-  {
-    name = "xkbcommon"
-    packages = [ "xkbcommon" ]
+    name = "wayland_egl"
+    package = "wayland-egl"
   },
 ]
 
 foreach(pkg, _pkg_configs) {
   if (!is_minimal_linux) {
     pkg_config(pkg.name) {
-      packages = pkg.packages
+      packages = [ pkg.package ]
     }
   } else {
     config(pkg.name) {

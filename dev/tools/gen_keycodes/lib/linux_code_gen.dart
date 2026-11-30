@@ -82,7 +82,7 @@ class LinuxCodeGenerator extends PlatformCodeGenerator {
     PlatformCodeGenerator.engineRoot,
     'shell',
     'platform',
-    'linux',
+    'linux_next',
     'key_mapping.g.cc',
   );
 

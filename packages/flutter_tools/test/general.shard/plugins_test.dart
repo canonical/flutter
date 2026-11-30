@@ -1789,7 +1789,10 @@ flutter:
 
           expect(registrantHeader, exists);
           expect(registrantImpl, exists);
-          expect(registrantImpl.readAsStringSync(), contains('SomePluginRegisterWithEngine'));
+          expect(
+            registrantImpl.readAsStringSync(),
+            contains('some_plugin_register_with_registrar'),
+          );
         },
         overrides: <Type, Generator>{
           FileSystem: () => fs,
@@ -1854,11 +1857,11 @@ dependencies:
           expect(registrantImpl, exists);
           expect(
             registrantImpl.readAsStringSync(),
-            contains('UserSelectedUrlLauncherLinuxRegisterWithEngine'),
+            contains('user_selected_url_launcher_linux_register_with_registrar'),
           );
           expect(
             registrantImpl.readAsStringSync(),
-            isNot(contains('InlineUrlLauncherLinuxRegisterWithEngine')),
+            isNot(contains('inline_url_launcher_linux_register_with_registrar')),
           );
         },
         overrides: <Type, Generator>{
@@ -1934,11 +1937,11 @@ dependencies:
           expect(registrantImpl, exists);
           expect(
             registrantImpl.readAsStringSync(),
-            contains('UserSelectedUrlLauncherLinuxRegisterWithEngine'),
+            contains('user_selected_url_launcher_linux_register_with_registrar'),
           );
           expect(
             registrantImpl.readAsStringSync(),
-            isNot(contains('InlineUrlLauncherLinuxRegisterWithEngine')),
+            isNot(contains('inline_url_launcher_linux_register_with_registrar')),
           );
         },
         overrides: <Type, Generator>{

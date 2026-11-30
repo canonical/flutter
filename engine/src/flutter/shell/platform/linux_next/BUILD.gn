@@ -1,0 +1,431 @@
+# Copyright 2013 The Flutter Authors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+assert(is_linux)
+
+import("//flutter/build/zip_bundle.gni")
+import("//flutter/shell/platform/common/client_wrapper/core_wrapper_files.gni")
+import("//flutter/testing/symbols/check_forbidden_native_symbols.gni")
+import("//flutter/testing/testing.gni")
+
+group("linux_next") {
+  deps = [
+    ":check_native_symbols",
+    ":flutter_linux",
+    ":publish_headers_linux",
+    ":publish_wrapper_linux",
+  ]
+}
+
+_public_headers = [
+  "public/flutter_linux.h",
+  "public/flutter_linux_abi.h",
+]
+
+# Wayland protocols used by the embedder. The bindings are generated with an
+# in-tree scanner so the generated code is compatible with the libwayland in
+# the sysroot. The core protocol is included so core interfaces can be used at
+# newer versions than the installed libwayland supports.
+_wayland_protocols = [
+  "wayland/protocols/alpha-modifier-v1.xml",
+  "wayland/protocols/cursor-shape-v1.xml",
+  "wayland/protocols/fifo-v1.xml",
+  "wayland/protocols/fractional-scale-v1.xml",
+  "wayland/protocols/linux-dmabuf-v1.xml",
+  "wayland/protocols/linux-drm-syncobj-v1.xml",
+  "wayland/protocols/pointer-gestures-unstable-v1.xml",
+  "wayland/protocols/presentation-time.xml",
+  "wayland/protocols/tablet-v2.xml",
+  "wayland/protocols/text-input-unstable-v3.xml",
+  "wayland/protocols/viewporter.xml",
+  "wayland/protocols/wayland.xml",
+  "wayland/protocols/xdg-activation-v1.xml",
+  "wayland/protocols/xdg-decoration-unstable-v1.xml",
+  "wayland/protocols/xdg-dialog-v1.xml",
+  "wayland/protocols/xdg-output-unstable-v1.xml",
+  "wayland/protocols/xdg-shell.xml",
+  "wayland/protocols/xdg-system-bell-v1.xml",
+]
+
+action_foreach("wayland_protocols_generate") {
+  script = "wayland/tools/wayland_scanner.py"
+  sources = _wayland_protocols
+  _header =
+      "$target_gen_dir/wayland/protocols/{{source_name_part}}-client-protocol.h"
+  _code = "$target_gen_dir/wayland/protocols/{{source_name_part}}-protocol.c"
+  outputs = [
+    _header,
+    _code,
+  ]
+  args = [
+    "{{source}}",
+    rebase_path(_header, root_build_dir),
+    rebase_path(_code, root_build_dir),
+  ]
+}
+
+source_set("wayland_protocols") {
+  sources = get_target_outputs(":wayland_protocols_generate")
+  public_configs = [ "//flutter/shell/platform/linux_next/config:wayland_client" ]
+  deps = [ ":wayland_protocols_generate" ]
+}
+
+# The public headers are a separate source set since client code is allowed to
+# depend on them, but none of the rest of the code.
+source_set("flutter_linux_headers") {
+  public = _public_headers
+
+  public_deps = [ "//flutter/shell/platform/common:common_cpp_library_headers" ]
+
+  configs +=
+      [ "//flutter/shell/platform/common:desktop_library_implementation" ]
+
+  public_configs = [
+    ":relative_flutter_linux_headers",
+    "//flutter/shell/platform/common:relative_flutter_library_headers",
+  ]
+}
+
+config("relative_flutter_linux_headers") {
+  include_dirs = [
+    "public",
+
+    # flutter_linux.h includes <flutter/binary_messenger.h>.
+    "//flutter/shell/platform/common/client_wrapper/include",
+  ]
+}
+
+# Stops the EGL headers including Xlib, which defines macros that conflict
+# with other code.
+config("no_x11") {
+  defines = [ "EGL_NO_X11" ]
+}
+
+# The Vulkan headers without the window system types, which are unused and
+# would bring in Xlib's macros.
+config("vulkan_headers") {
+  include_dirs =
+      [ "//flutter/third_party/vulkan-deps/vulkan-headers/src/include" ]
+  defines = [ "VK_NO_PROTOTYPES" ]
+}
+
+source_set("flutter_linux_sources") {
+  public = [
+    "accessible_view.h",
+    "atspi/atspi_accessible.h",
+    "atspi/atspi_application.h",
+    "atspi/atspi_text.h",
+    "compositor.h",
+    "corner_mask.h",
+    "dbus/dbus_connection.h",
+    "dbus/dbus_message.h",
+    "dmabuf_image.h",
+    "egl_manager.h",
+    "event_loop.h",
+    "external_texture.h",
+    "flutter_linux_engine.h",
+    "flutter_linux_view.h",
+    "gl_saved_state.h",
+    "input_handler.h",
+    "input_method.h",
+    "key_event_converter.h",
+    "keyboard_manager.h",
+    "kms/kms_display.h",
+    "kms/kms_input.h",
+    "kms/kms_platform_view.h",
+    "kms/kms_seat.h",
+    "kms/kms_session.h",
+    "kms/kms_window.h",
+    "mouse_cursor_plugin.h",
+    "native_display.h",
+    "platform_messenger.h",
+    "platform_view.h",
+    "platform_view_geometry.h",
+    "platform_view_manager.h",
+    "plugin_messenger.h",
+    "popup_positioner.h",
+    "render_buffer.h",
+    "scoped_event_loop.h",
+    "text_input_plugin.h",
+    "texture_blitter.h",
+    "texture_buffer.h",
+    "texture_registrar.h",
+    "utf8.h",
+    "vulkan_device.h",
+    "wayland/decoration_renderer.h",
+    "wayland/dmabuf_buffer.h",
+    "wayland/drm_timeline.h",
+    "wayland/shm_buffer.h",
+    "wayland/title_renderer.h",
+    "wayland/wayland_display.h",
+    "wayland/wayland_platform_view.h",
+    "wayland/wayland_seat.h",
+    "wayland/wayland_text_input.h",
+    "wayland/wayland_window.h",
+    "wayland/window_decoration.h",
+    "window.h",
+    "window_manager.h",
+    "x11/latin1.h",
+    "x11/x11_clipboard.h",
+    "x11/x11_display.h",
+    "x11/x11_window.h",
+    "xkb.h",
+  ]
+
+  sources = [
+    "accessible_view.cc",
+    "atspi/atspi_accessible.cc",
+    "atspi/atspi_application.cc",
+    "atspi/atspi_text.cc",
+    "compositor.cc",
+    "corner_mask.cc",
+    "dbus/dbus_connection.cc",
+    "dbus/dbus_message.cc",
+    "desktop_settings.cc",
+    "dmabuf_image.cc",
+    "egl_manager.cc",
+    "event_loop.cc",
+    "external_texture.cc",
+    "flutter_linux_abi.cc",
+    "flutter_linux_application.cc",
+    "flutter_linux_engine.cc",
+    "flutter_linux_view.cc",
+    "gpu_device.cc",
+    "key_event_converter.cc",
+    "key_mapping.g.cc",
+    "key_mapping.h",
+    "keyboard_manager.cc",
+    "kms/kms_display.cc",
+    "kms/kms_input.cc",
+    "kms/kms_platform_view.cc",
+    "kms/kms_seat.cc",
+    "kms/kms_session.cc",
+    "kms/kms_window.cc",
+    "locale.cc",
+    "mouse_cursor_plugin.cc",
+    "native_display.cc",
+    "platform_handler.cc",
+    "platform_view.cc",
+    "platform_view_geometry.cc",
+    "platform_view_manager.cc",
+    "plugin_messenger.cc",
+    "pointer_event_converter.cc",
+    "popup_positioner.cc",
+    "render_buffer.cc",
+    "scoped_event_loop.cc",
+    "text_input_plugin.cc",
+    "texture_blitter.cc",
+    "texture_buffer.cc",
+    "texture_registrar.cc",
+    "utf8.cc",
+    "vsync_predictor.cc",
+    "vulkan_device.cc",
+    "wayland/decoration_renderer.cc",
+    "wayland/dmabuf_buffer.cc",
+    "wayland/drm_timeline.cc",
+    "wayland/shm_buffer.cc",
+    "wayland/title_renderer.cc",
+    "wayland/wayland_clipboard.cc",
+    "wayland/wayland_display.cc",
+    "wayland/wayland_output.cc",
+    "wayland/wayland_platform_view.cc",
+    "wayland/wayland_seat.cc",
+    "wayland/wayland_text_input.cc",
+    "wayland/wayland_window.cc",
+    "wayland/window_decoration.cc",
+    "window_manager.cc",
+    "x11/latin1.cc",
+    "x11/x11_clipboard.cc",
+    "x11/x11_display.cc",
+    "x11/x11_window.cc",
+    "xkb.cc",
+  ]
+
+  configs += [
+    "//flutter/shell/platform/common:desktop_library_implementation",
+    "//flutter/shell/platform/linux_next/config:egl",
+    "//flutter/shell/platform/linux_next/config:gbm",
+    "//flutter/shell/platform/linux_next/config:glesv2",
+    "//flutter/shell/platform/linux_next/config:libdrm",
+    "//flutter/shell/platform/linux_next/config:xcb",
+    "//flutter/shell/platform/linux_next/config:xkbcommon",
+  ]
+
+  defines = [ "FLUTTER_ENGINE_NO_PROTOTYPES" ]
+
+  # libxkbcommon-x11, libinput, libudev and libvulkan are loaded at runtime if
+  # available.
+  libs = [ "dl" ]
+
+  public_configs = [
+    ":no_x11",
+    ":vulkan_headers",
+  ]
+
+  public_deps = [
+    ":flutter_linux_headers",
+    ":wayland_protocols",
+    "//flutter/fml",
+    "//flutter/shell/platform/common:common_cpp_enums",
+    "//flutter/shell/platform/embedder:embedder_headers",
+  ]
+
+  deps = [
+    "//flutter/shell/platform/common:common_cpp_core",
+    "//flutter/shell/platform/common:common_cpp_input",
+    "//flutter/shell/platform/common:common_cpp_json",
+    "//flutter/shell/platform/common:common_cpp_switches",
+    "//flutter/shell/platform/common/client_wrapper:standard_codec",
+    "//flutter/skia",
+    "//flutter/skia/modules/skparagraph",
+    "//flutter/third_party/icu",
+    "//flutter/txt",
+  ]
+}
+
+shared_library("flutter_linux") {
+  deps = [
+    ":flutter_linux_sources",
+    "//flutter/shell/platform/embedder:embedder_as_internal_library",
+  ]
+
+  ldflags = [ "-Wl,-rpath,\$ORIGIN" ]
+
+  public_configs = [ "//flutter:config" ]
+}
+
+check_forbidden_native_symbols("check_native_symbols") {
+  deps = [ ":flutter_linux" ]
+  _out_dir = get_label_info(":flutter_linux", "root_out_dir")
+  _lib_name = get_label_info(":flutter_linux", "name")
+  library = "$_out_dir/lib$_lib_name.so"
+}
+
+# The headers are published to a separate directory to the other Linux
+# embedder, which uses the same names.
+copy("publish_headers_linux") {
+  sources = _public_headers +
+            [ "//flutter/shell/platform/common/public/flutter_export.h" ]
+  outputs = [ "$root_out_dir/linux_next/flutter_linux/{{source_file_part}}" ]
+}
+
+# The C++ channels and codecs the runner and plugins are built with. The rest
+# of the common client wrapper is replaced by flutter_linux.h.
+copy("publish_wrapper_linux_includes") {
+  sources = channel_cpp_client_wrapper_includes
+  outputs = [ "$root_out_dir/linux_next/cpp_client_wrapper/include/flutter/{{source_file_part}}" ]
+}
+
+copy("publish_wrapper_linux") {
+  sources = channel_cpp_client_wrapper_sources
+  outputs =
+      [ "$root_out_dir/linux_next/cpp_client_wrapper/{{source_file_part}}" ]
+  public_deps = [ ":publish_wrapper_linux_includes" ]
+}
+
+test_fixtures("flutter_linux_next_fixtures") {
+  fixtures = []
+}
+
+executable("flutter_linux_next_unittests") {
+  testonly = true
+
+  sources = [
+    "accessible_view_unittests.cc",
+    "atspi/atspi_application_unittests.cc",
+    "atspi/atspi_text_unittests.cc",
+    "dbus/dbus_connection_unittests.cc",
+    "dbus/dbus_message_unittests.cc",
+    "dbus/fake_dbus_bus.h",
+    "desktop_settings_unittests.cc",
+    "event_loop_unittests.cc",
+    "external_texture_unittests.cc",
+    "fake_platform_messenger.h",
+    "flutter_linux_unittests.cc",
+    "key_event_converter_unittests.cc",
+    "keyboard_manager_unittests.cc",
+    "kms/kms_seat_unittests.cc",
+    "locale_unittests.cc",
+    "mouse_cursor_plugin_unittests.cc",
+    "platform_handler_unittests.cc",
+    "platform_view_geometry_unittests.cc",
+    "platform_view_manager_unittests.cc",
+    "plugin_messenger_unittests.cc",
+    "pointer_event_converter_unittests.cc",
+    "popup_positioner_unittests.cc",
+    "scoped_event_loop_unittests.cc",
+    "text_input_plugin_unittests.cc",
+    "texture_registrar_unittests.cc",
+    "utf8_unittests.cc",
+    "vsync_predictor_unittests.cc",
+    "wayland/title_renderer_unittests.cc",
+    "x11/latin1_unittests.cc",
+  ]
+
+  public_configs = [ "//flutter:config" ]
+
+  defines = [ "FLUTTER_ENGINE_NO_PROTOTYPES" ]
+
+  deps = [
+    ":flutter_linux_next_fixtures",
+    ":flutter_linux_sources",
+    "//flutter/shell/platform/common:common_cpp_json",
+    "//flutter/shell/platform/common/client_wrapper:channels",
+    "//flutter/shell/platform/embedder:embedder_as_internal_library",
+    "//flutter/testing",
+  ]
+}
+
+# The archive of the embedder that the flutter tool downloads.
+zip_bundle("flutter_linux_archive") {
+  prefix = "$full_target_platform_name-$flutter_runtime_mode/"
+  output = "${prefix}${full_target_platform_name}-flutter.zip"
+  deps = [
+    ":check_native_symbols",
+    ":flutter_linux",
+    ":publish_headers_linux",
+    ":publish_wrapper_linux",
+    "$dart_src/runtime/bin:gen_snapshot",
+  ]
+  sources = get_target_outputs(":publish_headers_linux")
+  tmp_files = []
+  foreach(source, sources) {
+    tmp_files += [
+      {
+        source = source
+        destination = rebase_path(source, "$root_build_dir")
+      },
+    ]
+  }
+  tmp_files += [
+    {
+      source = "$root_build_dir/libflutter_linux.so"
+      destination = "libflutter_linux.so"
+    },
+    {
+      source = "$root_build_dir/gen_snapshot"
+      destination = "gen_snapshot"
+    },
+  ]
+
+  # The C++ channels the runner and plugins are built with.
+  foreach(source, channel_cpp_client_wrapper_sources) {
+    tmp_files += [
+      {
+        source = source
+        destination = "cpp_client_wrapper/" + get_path_info(source, "file")
+      },
+    ]
+  }
+  foreach(source, channel_cpp_client_wrapper_includes) {
+    tmp_files += [
+      {
+        source = source
+        destination = "cpp_client_wrapper/include/flutter/" +
+                      get_path_info(source, "file")
+      },
+    ]
+  }
+  files = tmp_files
+}

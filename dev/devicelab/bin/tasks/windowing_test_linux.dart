@@ -10,66 +10,72 @@ import 'package:flutter_devicelab/framework/devices.dart';
 import 'package:flutter_devicelab/framework/framework.dart';
 import 'package:flutter_devicelab/framework/utils.dart';
 import 'package:flutter_devicelab/tasks/integration_tests.dart';
-import 'package:path/path.dart' as path;
 
 Future<void> main() async {
   deviceOperatingSystem = DeviceOperatingSystem.linux;
   await task(() async {
-    // Flutter on Linux requires a Wayland compositor, which CI machines don't
-    // have running, so start a headless one.
-    final compositor = WaylandCompositor();
-    await compositor.start();
+    // This test requires a window manager in order to test out placement.
+    // On a normal linux machine, you already have a window manager running -
+    // GNOME, KDE, etc.  CICD requires us starting one.
+    final windowManager = WindowManager();
+    await windowManager.tryStart();
 
     try {
-      return await createWindowingDriverTest(
-        environment: <String, String>{'WAYLAND_DISPLAY': WaylandCompositor.socketName},
-      )();
+      return await createWindowingDriverTest()();
     } finally {
-      compositor.kill();
+      windowManager.tryKill();
     }
   });
 }
 
-class WaylandCompositor {
-  static const socketName = 'wayland-flutter-windowing-test';
+class WindowManager {
+  static const readyMarker = 'OPENBOX_READY';
 
   Process? _process;
 
-  Future<void> start() async {
-    final String? runtimeDir = Platform.environment['XDG_RUNTIME_DIR'];
-    if (runtimeDir == null) {
-      throw Exception('XDG_RUNTIME_DIR must be set to run a Wayland compositor');
-    }
+  Future<void> tryStart() async {
+    try {
+      final windowManagerReady = Completer<void>();
 
-    final Process process = _process = await startProcess('weston', const <String>[
-      '--backend=headless',
-      '--socket=$socketName',
-      '--width=1280',
-      '--height=720',
-      '--idle-time=0',
-    ]);
-    process.stdout
-        .transform<String>(const Utf8Decoder())
-        .transform<String>(const LineSplitter())
-        .listen((String line) => stdout.writeln('[weston stdout] $line'));
-    process.stderr
-        .transform<String>(const Utf8Decoder())
-        .transform<String>(const LineSplitter())
-        .listen((String line) => stderr.writeln('[weston stderr] $line'));
-
-    // The compositor is ready when it has created its socket.
-    final socket = File(path.join(runtimeDir, socketName));
-    final stopwatch = Stopwatch()..start();
-    while (!socket.existsSync()) {
-      if (stopwatch.elapsed > const Duration(seconds: 10)) {
-        throw Exception('Timed out waiting for weston to start');
-      }
-      await Future<void>.delayed(const Duration(milliseconds: 100));
+      final Process process = _process = await startProcess('openbox', const <String>[
+        '--sm-disable',
+        '--startup',
+        'echo $readyMarker',
+      ]);
+      process.stdout
+          .transform<String>(const Utf8Decoder())
+          .transform<String>(const LineSplitter())
+          .listen((String line) {
+            stdout.writeln('[openbox stdout] $line');
+            if (line.contains(readyMarker) && !windowManagerReady.isCompleted) {
+              windowManagerReady.complete();
+            }
+          });
+      process.stderr
+          .transform<String>(const Utf8Decoder())
+          .transform<String>(const LineSplitter())
+          .listen((String line) {
+            stderr.writeln('[openbox stderr] $line');
+          });
+      unawaited(
+        process.exitCode.then((_) {
+          if (!windowManagerReady.isCompleted) {
+            windowManagerReady.complete();
+          }
+        }),
+      );
+      await windowManagerReady.future.timeout(
+        const Duration(seconds: 5),
+        onTimeout: () => print('Timed out waiting for openbox startup marker.'),
+      );
+    } on ProcessException catch (e) {
+      // It is OK for this to fail - you may not have openbox on your system and
+      // the test will continue to run. On CICD, the test will fail.
+      stderr.writeln('Could not start openbox: $e');
     }
   }
 
-  void kill() {
+  void tryKill() {
     _process?.kill();
-    _process = null;
   }
 }
