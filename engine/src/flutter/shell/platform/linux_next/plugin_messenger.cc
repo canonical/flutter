@@ -34,24 +34,33 @@ void PluginMessenger::Detach() {
   if (!attached()) {
     return;
   }
-  for (const auto& [channel, handler] : handlers_) {
-    messenger_->SetMessageHandler(channel, nullptr);
-  }
+  // Plugin code run below may call back into the messenger, which must
+  // already be detached so it doesn't register handlers or send messages
+  // on the engine messenger, or change the maps being cleared.
+  PlatformMessenger* messenger = messenger_;
+  messenger_ = nullptr;
+  std::map<std::string, MessageHandler> handlers = std::move(handlers_);
   handlers_.clear();
-
-  // Replies the engine has yet to deliver won't arrive once it is destroyed.
   std::map<uint64_t, std::shared_ptr<ReplyOnce>> replies =
       std::move(pending_replies_);
   pending_replies_.clear();
+  std::map<uint64_t, PlatformMessenger::ResponseCallback> responses =
+      std::move(pending_responses_);
+  pending_responses_.clear();
+
+  for (const auto& [channel, handler] : handlers) {
+    messenger->SetMessageHandler(channel, nullptr);
+  }
+  handlers.clear();
+
+  // Replies the engine has yet to deliver won't arrive once it is destroyed.
   for (auto& [id, reply] : replies) {
     reply->Reply(nullptr, 0);
   }
 
   // Destroying the response callbacks tells the framework the messages
   // weren't handled. Plugins may still send responses, which are ignored.
-  pending_responses_.clear();
-
-  messenger_ = nullptr;
+  responses.clear();
 }
 
 void PluginMessenger::RunOnPlatformThread(std::function<void()> task) {
@@ -109,7 +118,12 @@ void PluginMessenger::SetMessageHandler(const std::string& channel,
         uint64_t response_id = next_response_id_++;
         pending_responses_[response_id] = std::move(respond);
         // Copy the handler as it may replace itself.
-        MessageHandler handler = handlers_[channel];
+        auto it = handlers_.find(channel);
+        if (it == handlers_.end()) {
+          pending_responses_.erase(response_id);
+          return;
+        }
+        MessageHandler handler = it->second;
         handler(data, size, response_id);
       });
 }

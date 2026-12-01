@@ -205,6 +205,28 @@ TEST_F(PluginMessengerTest, DetachRemovesHandlers) {
   EXPECT_FALSE(response->sent);
 }
 
+TEST_F(PluginMessengerTest, DetachIgnoresHandlersSetWhileDetaching) {
+  // Plugins may set handlers when their handlers are destroyed or their
+  // pending sends are replied to.
+  struct SetHandlerOnDestroy {
+    explicit SetHandlerOnDestroy(FlutterDesktopMessenger* messenger)
+        : messenger(messenger) {}
+    ~SetHandlerOnDestroy() {
+      messenger->SetMessageHandler("test/destroyed", [](auto...) {});
+    }
+    FlutterDesktopMessenger* messenger;
+  };
+  auto on_destroy = std::make_shared<SetHandlerOnDestroy>(&messenger_);
+  messenger_.SetMessageHandler(
+      kChannel, [on_destroy = std::move(on_destroy)](auto...) {});
+  messenger_.Send(kChannel, nullptr, 0, [this](const uint8_t*, size_t) {
+    messenger_.SetMessageHandler("test/replied", [](auto...) {});
+  });
+
+  plugin_messenger_->Detach();
+  EXPECT_TRUE(engine_messenger_.handlers.empty());
+}
+
 TEST_F(PluginMessengerTest, ResponseOutlivesMessenger) {
   BinaryReply pending_reply;
   messenger_.SetMessageHandler(
