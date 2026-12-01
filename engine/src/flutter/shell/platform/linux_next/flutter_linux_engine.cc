@@ -497,7 +497,7 @@ void FlutterLinuxEngine::SendWindowMetrics(
   embedder_api_.SendWindowMetricsEvent(engine_, &event);
 }
 
-void FlutterLinuxEngine::OnViewClose(FlutterLinuxView* view) {
+void FlutterLinuxEngine::OnViewCloseRequested(FlutterLinuxView* view) {
   // Closing the implicit view ends the application, unless the framework
   // cancels it.
   if (view->view_id() == kImplicitViewId) {

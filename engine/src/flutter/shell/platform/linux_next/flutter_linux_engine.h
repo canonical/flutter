@@ -145,7 +145,7 @@ class FlutterLinuxEngine : public PlatformMessenger,
                          MessageHandler handler) override;
 
   // Called when the user requests a view be closed.
-  void OnViewClose(FlutterLinuxView* view);
+  void OnViewCloseRequested(FlutterLinuxView* view);
 
   // Called when a frame from any view has been shown on the screen. Times
   // are in nanoseconds on CLOCK_MONOTONIC. |refresh_ns| is zero if unknown.

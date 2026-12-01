@@ -202,7 +202,7 @@ void FlutterLinuxView::OnWindowClose() {
           callback();
           return;
         }
-        engine_->OnViewClose(this);
+        engine_->OnViewCloseRequested(this);
       });
 }
 
