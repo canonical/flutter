@@ -9,7 +9,9 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
+#include <utility>
 
 #include "flutter/fml/macros.h"
 #include "flutter/fml/unique_fd.h"
@@ -90,6 +92,8 @@ class KmsSession {
   std::unique_ptr<DBusConnection> connection_;
   std::string session_path_;
   std::string seat_path_;
+  // The major and minor numbers of the devices taken from logind.
+  std::set<std::pair<uint32_t, uint32_t>> taken_devices_;
   std::string seat_ = "seat0";
   bool active_ = true;
   bool lid_closed_ = false;

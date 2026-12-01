@@ -298,6 +298,7 @@ executable("flutter_linux_next_unittests") {
     "key_event_converter_unittests.cc",
     "keyboard_manager_unittests.cc",
     "kms/kms_seat_unittests.cc",
+    "kms/kms_session_unittests.cc",
     "locale_unittests.cc",
     "mouse_cursor_plugin_unittests.cc",
     "platform_handler_unittests.cc",

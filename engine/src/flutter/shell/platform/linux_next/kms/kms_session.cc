@@ -134,10 +134,16 @@ bool KmsSession::InitializeLogind(const std::string& bus_address) {
                 << (active_ ? "" : ", waiting for it to be in the foreground");
 
   // Receive the signals logind sends when devices are paused and resumed.
+  // Any process can send signals on the system bus, so only accept them from
+  // logind.
+  connection_->WatchName(kLogindName);
   connection_->set_signal_handler(
       [this](const DBusMessage& signal) { HandleSignal(signal); });
-  connection_->set_disconnected_callback(
-      []() { FML_LOG(ERROR) << "Lost the connection to logind"; });
+  // Without logind the devices can't be resumed, and may have been revoked.
+  connection_->set_disconnected_callback([this]() {
+    FML_LOG(ERROR) << "Lost the connection to logind";
+    SetActive(false);
+  });
   connection_->AddMatch("type='signal',sender='" + std::string(kLogindName) +
                         "',interface='" + kSessionInterface + "',path='" +
                         session_path_ + "'");
@@ -209,6 +215,7 @@ fml::UniqueFD KmsSession::OpenDevice(const std::string& path, int flags) {
   if (!fd.is_valid()) {
     return {};
   }
+  taken_devices_.emplace(major(info.st_rdev), minor(info.st_rdev));
 
   // logind opens devices with O_RDWR | O_CLOEXEC | O_NOCTTY | O_NONBLOCK.
   if ((flags & O_NONBLOCK) == 0) {
@@ -220,6 +227,7 @@ fml::UniqueFD KmsSession::OpenDevice(const std::string& path, int flags) {
 void KmsSession::CloseDevice(int fd) {
   struct stat info;
   if (connection_ != nullptr && fstat(fd, &info) == 0) {
+    taken_devices_.erase({major(info.st_rdev), minor(info.st_rdev)});
     DBusMessage message = DBusMessage::MethodCall(
         kLogindName, session_path_, kSessionInterface, "ReleaseDevice");
     message.writer().WriteUInt32(major(info.st_rdev));
@@ -243,14 +251,16 @@ void KmsSession::SwitchVt(uint32_t vt) {
 }
 
 void KmsSession::HandleSignal(const DBusMessage& signal) {
-  if (signal.path() != session_path_ ||
+  if (!connection_->IsFrom(signal, kLogindName) ||
+      signal.path() != session_path_ ||
       signal.interface() != kSessionInterface) {
     return;
   }
   DBusReader reader = signal.reader();
   uint32_t device_major = 0;
   uint32_t device_minor = 0;
-  if (!reader.ReadUInt32(&device_major) || !reader.ReadUInt32(&device_minor)) {
+  if (!reader.ReadUInt32(&device_major) || !reader.ReadUInt32(&device_minor) ||
+      taken_devices_.count({device_major, device_minor}) == 0) {
     return;
   }
 
