@@ -51,11 +51,17 @@ class TextureRegistrar {
 
   explicit TextureRegistrar(Delegate* delegate);
 
-  // Must be destroyed after the engine has stopped, so textures are no longer
-  // used on the raster thread.
+  // Shuts down, if not already shut down.
   ~TextureRegistrar();
 
-  // Adds |texture| and returns its ID, or -1 on failure.
+  // Releases and destroys all textures, and calls the callbacks of textures
+  // being unregistered. Textures can't be registered afterwards. Must be
+  // called after the engine has stopped, so textures are no longer used on
+  // the raster thread.
+  void Shutdown();
+
+  // Adds |texture| and returns its ID, or -1 on failure, in which case the
+  // texture is destroyed.
   int64_t RegisterTexture(std::unique_ptr<ExternalTexture> texture);
 
   // Removes the texture with |texture_id|. |callback|, which may be empty, is
@@ -85,6 +91,8 @@ class TextureRegistrar {
   // The registered textures, used on the platform and raster threads.
   std::mutex mutex_;
   std::map<int64_t, std::shared_ptr<ExternalTexture>> textures_;
+  // Set by Shutdown, with mutex_ held.
+  bool shut_down_ = false;
 
   // Unregistered textures waiting for their GL objects to be freed on the
   // raster thread.

@@ -12,10 +12,15 @@ namespace flutter {
 TextureRegistrar::TextureRegistrar(Delegate* delegate) : delegate_(delegate) {}
 
 TextureRegistrar::~TextureRegistrar() {
+  Shutdown();
+}
+
+void TextureRegistrar::Shutdown() {
   std::map<int64_t, std::shared_ptr<ExternalTexture>> textures;
   std::map<int64_t, ReleasingTexture> releasing_textures;
   {
     std::scoped_lock lock(mutex_);
+    shut_down_ = true;
     textures.swap(textures_);
     releasing_textures.swap(releasing_textures_);
   }
@@ -40,15 +45,29 @@ TextureRegistrar::~TextureRegistrar() {
 
 int64_t TextureRegistrar::RegisterTexture(
     std::unique_ptr<ExternalTexture> texture) {
-  int64_t texture_id = next_texture_id_++;
+  int64_t texture_id;
   {
     std::scoped_lock lock(mutex_);
+    if (shut_down_) {
+      // The texture is destroyed on return, outside the lock.
+      return -1;
+    }
+    texture_id = next_texture_id_++;
     textures_[texture_id] = std::move(texture);
   }
   if (delegate_->IsEngineRunning() &&
       !delegate_->RegisterExternalTexture(texture_id)) {
-    std::scoped_lock lock(mutex_);
-    textures_.erase(texture_id);
+    // Destroying the texture runs plugin code, which may use this, so it is
+    // done outside the lock.
+    std::shared_ptr<ExternalTexture> failed_texture;
+    {
+      std::scoped_lock lock(mutex_);
+      auto it = textures_.find(texture_id);
+      if (it != textures_.end()) {
+        failed_texture = std::move(it->second);
+        textures_.erase(it);
+      }
+    }
     return -1;
   }
   return texture_id;

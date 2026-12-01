@@ -128,16 +128,19 @@ FlutterLinuxEngine::~FlutterLinuxEngine() {
   FML_DCHECK(views_.empty());
 
   // Plugins (which are destroyed before the engine) may have left tasks,
-  // watches and message handlers.
-  plugin_event_loop_.reset();
+  // watches, message handlers and textures. Destroying them runs plugin
+  // code, which may still use the engine, so the objects plugins use are
+  // shut down first and only freed afterwards.
+  plugin_event_loop_->Shutdown();
   plugin_messenger_->Detach();
-  plugin_messenger_->Release();
 
   Stop();
 
-  // Plugins may not have unregistered their textures.
-  texture_registrar_.reset();
+  if (texture_registrar_) {
+    texture_registrar_->Shutdown();
+  }
   platform_view_manager_.reset();
+  texture_registrar_.reset();
 
   platform_handler_.reset();
   mouse_cursor_plugin_.reset();
@@ -149,6 +152,11 @@ FlutterLinuxEngine::~FlutterLinuxEngine() {
   if (aot_data_ != nullptr) {
     embedder_api_.CollectAOTData(aot_data_);
   }
+
+  plugin_event_loop_.reset();
+  // Messages being forwarded and responses plugins have yet to send may keep
+  // the messenger alive after this.
+  plugin_messenger_->Release();
 }
 
 bool FlutterLinuxEngine::Initialize() {

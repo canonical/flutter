@@ -5,6 +5,7 @@
 #include "flutter/shell/platform/linux_next/texture_registrar.h"
 
 #include <deque>
+#include <functional>
 #include <set>
 #include <vector>
 
@@ -86,13 +87,20 @@ struct TextureLog {
   int released = 0;
   bool released_in_context = false;
   bool destroyed = false;
+  // Called when the texture is destroyed, if set.
+  std::function<void()> on_destroy;
 };
 
 class FakeTexture : public ExternalTexture {
  public:
   FakeTexture(FakeDelegate* delegate, TextureLog* log)
       : delegate_(delegate), log_(log) {}
-  ~FakeTexture() override { log_->destroyed = true; }
+  ~FakeTexture() override {
+    log_->destroyed = true;
+    if (log_->on_destroy) {
+      log_->on_destroy();
+    }
+  }
 
   bool Populate(size_t width,
                 size_t height,
@@ -154,6 +162,48 @@ TEST(TextureRegistrarTest, ReturnsErrorIfEngineFailsToRegister) {
       registrar.RegisterTexture(std::make_unique<FakeTexture>(&delegate, &log));
   EXPECT_EQ(id, -1);
   EXPECT_TRUE(log.destroyed);
+}
+
+TEST(TextureRegistrarTest, TextureThatFailsToRegisterMayUseRegistrar) {
+  FakeDelegate delegate;
+  delegate.running = true;
+  delegate.fail_register = true;
+  TextureRegistrar registrar(&delegate);
+  TextureLog log;
+  bool done = false;
+  // When destroyed, the texture uses the ID it was given (the first), as a
+  // plugin might.
+  log.on_destroy = [&registrar, &done]() {
+    EXPECT_FALSE(registrar.MarkTextureFrameAvailable(1));
+    registrar.UnregisterTexture(1, [&done]() { done = true; });
+  };
+  EXPECT_EQ(
+      registrar.RegisterTexture(std::make_unique<FakeTexture>(&delegate, &log)),
+      -1);
+  EXPECT_TRUE(log.destroyed);
+  delegate.RunPlatformTasks();
+  EXPECT_TRUE(done);
+}
+
+TEST(TextureRegistrarTest, RefusesTexturesAfterShutdown) {
+  FakeDelegate delegate;
+  delegate.running = true;
+  TextureRegistrar registrar(&delegate);
+  TextureLog log;
+  TextureLog new_log;
+  // When destroyed, the texture registers another, as a plugin might.
+  log.on_destroy = [&registrar, &delegate, &new_log]() {
+    EXPECT_EQ(registrar.RegisterTexture(
+                  std::make_unique<FakeTexture>(&delegate, &new_log)),
+              -1);
+  };
+  registrar.RegisterTexture(std::make_unique<FakeTexture>(&delegate, &log));
+
+  delegate.running = false;
+  registrar.Shutdown();
+  EXPECT_EQ(log.released, 1);
+  EXPECT_TRUE(log.destroyed);
+  EXPECT_TRUE(new_log.destroyed);
 }
 
 TEST(TextureRegistrarTest, PopulatesTexture) {
