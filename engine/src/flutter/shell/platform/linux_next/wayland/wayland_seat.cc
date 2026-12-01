@@ -7,12 +7,16 @@
 #include <sys/mman.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <chrono>
 #include <ctime>
 
 namespace flutter {
 
 namespace {
+
+// The fastest key repeat rate, in repeats per second.
+constexpr int32_t kMaxRepeatRate = 1000;
 
 uint64_t MonotonicMillis() {
   timespec time;
@@ -210,7 +214,8 @@ void WaylandSeat::StopRepeat() {
 
 void WaylandSeat::RepeatKey(uint64_t generation,
                             EventLoop::TimePoint target_time) {
-  if (generation != repeat_generation_ || xkb_keyboard_ == nullptr) {
+  if (generation != repeat_generation_ || xkb_keyboard_ == nullptr ||
+      repeat_rate_ <= 0) {
     return;
   }
   KeyboardHandler* handler = KeyboardHandlerFor(keyboard_focus_);
@@ -711,8 +716,13 @@ void WaylandSeat::KeyboardRepeatInfo(void* data,
                                      int32_t rate,
                                      int32_t delay) {
   auto* self = static_cast<WaylandSeat*>(data);
-  self->repeat_rate_ = rate;
-  self->repeat_delay_ = delay;
+  // A rate of zero disables repeating. Limit the rate so repeats can't
+  // flood the event loop.
+  self->repeat_rate_ = std::clamp(rate, 0, kMaxRepeatRate);
+  self->repeat_delay_ = std::max(delay, 0);
+  if (self->repeat_rate_ == 0) {
+    self->StopRepeat();
+  }
 }
 
 }  // namespace flutter
