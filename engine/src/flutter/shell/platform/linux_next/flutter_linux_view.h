@@ -70,10 +70,15 @@ class FlutterLinuxView : public Window::Delegate,
   }
 
   // Sets a function to call when the window size or state changes, or the
-  // window moves.
+  // window moves. The view may be closed from |callback|.
   void SetStateCallback(std::function<void()> callback) {
     state_callback_ = std::move(callback);
   }
+
+  // Stops informing the framework and callbacks about the window and its
+  // input, for a view that the framework has been told is destroyed but is
+  // still to be removed from the engine.
+  void Close();
 
   // Changes the limits of content that sizes its window.
   void SetConstraints(const Constraints& constraints);
@@ -146,11 +151,17 @@ class FlutterLinuxView : public Window::Delegate,
   // pixels with |scale|. Called on the platform thread.
   void OnContentResized(int width, int height, double scale);
 
+  // Calls the state callback, unless the view is closed.
+  void NotifyStateChanged();
+
   FlutterLinuxEngine* engine_;
   FlutterViewId view_id_;
   std::unique_ptr<Window> window_;
   std::function<void()> close_callback_;
   std::function<void()> state_callback_;
+
+  // True once the view has been closed.
+  bool closed_ = false;
 
   // How the view is sized, read on the raster thread.
   std::atomic<Sizing> sizing_;

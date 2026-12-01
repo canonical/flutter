@@ -125,7 +125,10 @@ class WindowManager {
   // Creates a window and returns its view ID, or -1 on failure.
   FlutterViewId CreateWindow(const WindowCreationRequest& request);
 
-  // Destroys a window and the windows attached to it.
+  // Destroys a window and the windows attached to it. The framework is
+  // informed immediately, but the views are only removed from the engine and
+  // freed once control returns to the event loop, as the framework may
+  // destroy a window while handling an event from it.
   void DestroyWindow(FlutterViewId view_id);
 
   // Returns the view of a window, or nullptr if there is no such window.
@@ -165,9 +168,20 @@ class WindowManager {
   void GetDescendants(FlutterViewId view_id,
                       std::vector<FlutterViewId>* result) const;
 
+  // Removes the views of destroyed windows from the engine and frees them.
+  // Returns true if there were any.
+  bool RemoveDestroyedViews();
+
   FlutterLinuxEngine* engine_;
   WindowEventCallback on_event_ = nullptr;
   std::map<FlutterViewId, Window> windows_;
+
+  // The closed views of destroyed windows, in the order to remove them.
+  std::vector<std::unique_ptr<FlutterLinuxView>> destroyed_views_;
+
+  // Tasks posted by the manager hold a weak reference to this, so they don't
+  // run after the manager is destroyed.
+  std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
 
   FML_DISALLOW_COPY_AND_ASSIGN(WindowManager);
 };

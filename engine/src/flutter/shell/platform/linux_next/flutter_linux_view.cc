@@ -109,6 +109,12 @@ FlutterWindowMetricsEvent FlutterLinuxView::GetWindowMetrics() const {
   return event;
 }
 
+void FlutterLinuxView::Close() {
+  closed_ = true;
+  close_callback_ = nullptr;
+  state_callback_ = nullptr;
+}
+
 void FlutterLinuxView::SetConstraints(const Constraints& constraints) {
   constraints_ = constraints;
   if (sizing_ != Sizing::kWindow) {
@@ -142,7 +148,7 @@ void FlutterLinuxView::PresentBuffer(RenderBuffer* buffer,
 }
 
 void FlutterLinuxView::OnContentResized(int width, int height, double scale) {
-  if (sizing_ == Sizing::kWindow) {
+  if (closed_ || sizing_ == Sizing::kWindow) {
     return;
   }
   window_->ResizeToContent(static_cast<int>(std::round(width / scale)),
@@ -156,30 +162,38 @@ void FlutterLinuxView::OnContentResized(int width, int height, double scale) {
 
 void FlutterLinuxView::OnWindowConfigure() {
   // Ignore the configure that occurs while the window is being created.
-  if (!window_) {
+  if (!window_ || closed_) {
     return;
   }
   SendWindowMetrics();
   engine_->UpdateLifecycleState();
-  if (state_callback_) {
-    state_callback_();
-  }
+  NotifyStateChanged();
 }
 
 void FlutterLinuxView::OnWindowDisplayChanged() {
-  if (window_) {
+  if (window_ && !closed_) {
     SendWindowMetrics();
   }
 }
 
 void FlutterLinuxView::OnWindowStateChanged() {
+  if (closed_) {
+    return;
+  }
   if (accessible_) {
     accessible_->OnWindowStateChanged();
   }
   engine_->UpdateLifecycleState();
-  if (state_callback_) {
-    state_callback_();
+  NotifyStateChanged();
+}
+
+void FlutterLinuxView::NotifyStateChanged() {
+  if (closed_ || !state_callback_) {
+    return;
   }
+  // Copy the callback as it may close the view, which clears it.
+  std::function<void()> callback = state_callback_;
+  callback();
 }
 
 void FlutterLinuxView::OnWindowTitleChanged() {
@@ -193,7 +207,7 @@ void FlutterLinuxView::OnWindowClose() {
   // destroy the view.
   engine_->application()->event_loop()->PostTask(
       [this, alive = std::weak_ptr<bool>(alive_)]() {
-        if (alive.expired()) {
+        if (alive.expired() || closed_) {
           return;
         }
         if (close_callback_) {
@@ -229,10 +243,15 @@ double FlutterLinuxView::GetPointerScale() {
 
 void FlutterLinuxView::SendPointerEvents(const FlutterPointerEvent* events,
                                          size_t count) {
-  engine_->SendPointerEvents(events, count);
+  if (!closed_) {
+    engine_->SendPointerEvents(events, count);
+  }
 }
 
 void FlutterLinuxView::OnPointerEntered() {
+  if (closed_) {
+    return;
+  }
   engine_->application()->display()->SetCursor(engine_->cursor());
 }
 

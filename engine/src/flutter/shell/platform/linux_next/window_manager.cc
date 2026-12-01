@@ -130,10 +130,12 @@ WindowManager::~WindowManager() {
   for (FlutterViewId view_id : view_ids) {
     auto it = windows_.find(view_id);
     if (it != windows_.end()) {
-      engine_->RemoveView(it->second.view.get());
+      it->second.view->Close();
+      destroyed_views_.push_back(std::move(it->second.view));
       windows_.erase(it);
     }
   }
+  RemoveDestroyedViews();
 }
 
 void WindowManager::Initialize(const WindowingInitRequest& request) {
@@ -257,18 +259,41 @@ void WindowManager::DestroyWindow(FlutterViewId view_id) {
     if (it == windows_.end()) {
       continue;
     }
-    std::unique_ptr<FlutterLinuxView> view = std::move(it->second.view);
+    it->second.view->Close();
+    destroyed_views_.push_back(std::move(it->second.view));
     windows_.erase(it);
-    engine_->RemoveView(view.get());
-    view.reset();
-    SendEvent(id, WindowEvent::kDestroyed);
   }
 
-  // Applications using windows end when the last one is closed.
-  FlutterLinuxApplication* application = engine_->application();
-  if (application->view_count() == 0) {
-    application->Quit();
+  // The window may be being destroyed while handling an event from it, with
+  // its view and window still in use further up the stack.
+  engine_->application()->event_loop()->PostTask(
+      [this, alive = std::weak_ptr<bool>(alive_)]() {
+        if (alive.expired() || !RemoveDestroyedViews()) {
+          return;
+        }
+        // Applications using windows end when the last one is closed.
+        FlutterLinuxApplication* application = engine_->application();
+        if (application->view_count() == 0) {
+          application->Quit();
+        }
+      });
+
+  for (FlutterViewId id : view_ids) {
+    SendEvent(id, WindowEvent::kDestroyed);
   }
+}
+
+bool WindowManager::RemoveDestroyedViews() {
+  bool removed = false;
+  // Removing a view may run framework code, which may destroy more windows.
+  while (!destroyed_views_.empty()) {
+    std::unique_ptr<FlutterLinuxView> view =
+        std::move(destroyed_views_.front());
+    destroyed_views_.erase(destroyed_views_.begin());
+    engine_->RemoveView(view.get());
+    removed = true;
+  }
+  return removed;
 }
 
 void WindowManager::OnCloseRequested(FlutterViewId view_id) {
