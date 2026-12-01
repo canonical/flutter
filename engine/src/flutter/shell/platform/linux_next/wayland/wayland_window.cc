@@ -108,8 +108,31 @@ void WaylandWindow::SetTitle(const std::string& title) {
   xdg_toplevel_set_title(xdg_toplevel_, title.c_str());
 }
 
+void WaylandWindow::SetOpaque(bool opaque) {
+  std::lock_guard<std::mutex> lock(surface_mutex_);
+  opaque_ = opaque;
+  // Update the region on the next frame.
+  opaque_width_ = 0;
+  opaque_height_ = 0;
+}
+
 void WaylandWindow::Present(RenderBuffer* buffer) {
   std::lock_guard<std::mutex> lock(surface_mutex_);
+  // The region is in surface coordinates, so it only changes with the size
+  // of the content.
+  if (buffer->width() != opaque_width_ || buffer->height() != opaque_height_) {
+    opaque_width_ = buffer->width();
+    opaque_height_ = buffer->height();
+    wl_region* region = nullptr;
+    if (opaque_) {
+      region = wl_compositor_create_region(display_->compositor());
+      wl_region_add(region, 0, 0, opaque_width_, opaque_height_);
+    }
+    wl_surface_set_opaque_region(surface_, region);
+    if (region != nullptr) {
+      wl_region_destroy(region);
+    }
+  }
   wl_surface_attach(surface_, buffer->buffer(), 0, 0);
   wl_surface_damage_buffer(surface_, 0, 0, buffer->width(), buffer->height());
   wl_surface_commit(surface_);

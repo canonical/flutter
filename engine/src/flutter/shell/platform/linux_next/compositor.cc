@@ -61,6 +61,7 @@ Compositor::~Compositor() {
   // render context and it can be used to free the buffers.
   bool made_current = egl_ != nullptr && egl_->MakeRenderContextCurrent();
   pools_.clear();
+  background_fill_.reset();
   if (made_current) {
     egl_->ClearCurrent();
   }
@@ -162,11 +163,19 @@ bool Compositor::Present(FlutterViewId view_id,
   RenderBuffer* buffer =
       static_cast<PoolBuffer*>(layers[0]->backing_store->user_data)
           ->buffer.get();
+  FlutterLinuxView* view = it->second;
+  if (!background_fill_) {
+    background_fill_ = std::make_unique<BackgroundFill>();
+  }
+  if (!background_fill_->Apply(buffer->framebuffer(), buffer->width(),
+                               buffer->height(), view->background_color())) {
+    return false;
+  }
   if (!buffer->PrepareToPresent()) {
     return false;
   }
   buffer->set_busy(true);
-  it->second->PresentBuffer(buffer);
+  view->PresentBuffer(buffer);
   return true;
 }
 

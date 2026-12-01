@@ -4,6 +4,7 @@
 
 #include "flutter/shell/platform/linux_next/public/flutter_linux_abi.h"
 
+#include <algorithm>
 #include <filesystem>
 
 #include "flutter/fml/paths.h"
@@ -127,4 +128,16 @@ int64_t flutter_linux_view_get_id(FlutterLinuxView* view) {
 
 void flutter_linux_view_set_title(FlutterLinuxView* view, const char* title) {
   ToView(view)->window()->SetTitle(title);
+}
+
+void flutter_linux_view_set_background_color(FlutterLinuxView* view,
+                                             float red,
+                                             float green,
+                                             float blue,
+                                             float alpha) {
+  auto clamp = [](float value) { return std::clamp(value, 0.0f, 1.0f); };
+  ToView(view)->SetBackgroundColor({.red = clamp(red),
+                                    .green = clamp(green),
+                                    .blue = clamp(blue),
+                                    .alpha = clamp(alpha)});
 }

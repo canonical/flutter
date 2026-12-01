@@ -39,6 +39,7 @@ class WaylandWindow : public Window {
   int height() const override { return height_; }
   double scale() const override { return 1.0; }
   void SetTitle(const std::string& title) override;
+  void SetOpaque(bool opaque) override;
   void Present(RenderBuffer* buffer) override;
 
  private:
@@ -81,6 +82,12 @@ class WaylandWindow : public Window {
   // True once the compositor has sent the first configure event. Buffers
   // can't be attached before then.
   bool configured_ = false;
+
+  // Whether the content is opaque, and the size the opaque region was last
+  // set for. Guarded by |surface_mutex_|.
+  bool opaque_ = false;
+  int opaque_width_ = 0;
+  int opaque_height_ = 0;
 
   FML_DISALLOW_COPY_AND_ASSIGN(WaylandWindow);
 };

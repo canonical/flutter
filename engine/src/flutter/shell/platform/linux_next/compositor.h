@@ -12,6 +12,7 @@
 
 #include "flutter/fml/macros.h"
 #include "flutter/shell/platform/embedder/embedder.h"
+#include "flutter/shell/platform/linux_next/background_fill.h"
 #include "flutter/shell/platform/linux_next/egl_manager.h"
 #include "flutter/shell/platform/linux_next/render_buffer.h"
 #include "flutter/shell/platform/linux_next/wayland/wayland_display.h"
@@ -90,6 +91,9 @@ class Compositor {
 
   EGLManager* egl_;
   WaylandDisplay* display_;
+
+  // Draws each view's background color. Only used on the raster thread.
+  std::unique_ptr<BackgroundFill> background_fill_;
 
   // Events for buffers are on a separate queue so they can be processed on
   // the raster thread independently of the platform thread.

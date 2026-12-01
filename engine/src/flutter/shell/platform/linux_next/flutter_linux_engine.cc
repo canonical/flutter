@@ -253,6 +253,12 @@ void FlutterLinuxEngine::SendWindowMetrics(
   embedder_api_.SendWindowMetricsEvent(engine_, &event);
 }
 
+void FlutterLinuxEngine::ScheduleFrame() {
+  if (running()) {
+    embedder_api_.ScheduleFrame(engine_);
+  }
+}
+
 void FlutterLinuxEngine::OnViewCloseRequested(FlutterLinuxView* view) {
   // Views are created by the application's runner, so closing any of them
   // ends the application.

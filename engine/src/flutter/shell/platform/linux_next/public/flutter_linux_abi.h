@@ -81,6 +81,15 @@ FLUTTER_EXPORT int64_t flutter_linux_view_get_id(FlutterLinuxView* view);
 FLUTTER_EXPORT void flutter_linux_view_set_title(FlutterLinuxView* view,
                                                  const char* title);
 
+// Sets the color drawn behind Flutter's content. The components are from 0 to
+// 1, and aren't premultiplied by |alpha|. Defaults to opaque black.
+FLUTTER_EXPORT void flutter_linux_view_set_background_color(
+    FlutterLinuxView* view,
+    float red,
+    float green,
+    float blue,
+    float alpha);
+
 #if defined(__cplusplus)
 }  // extern "C"
 #endif

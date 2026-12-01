@@ -53,6 +53,11 @@ class Window {
 
   virtual void SetTitle(const std::string& title) = 0;
 
+  // Tells the display server whether the window's content is fully opaque,
+  // so it doesn't need to draw what is behind it. Applies from the next
+  // frame presented.
+  virtual void SetOpaque(bool opaque) = 0;
+
   // Shows |buffer| in the window. The buffer is rendered with OpenGL
   // conventions (bottom row first).
   //

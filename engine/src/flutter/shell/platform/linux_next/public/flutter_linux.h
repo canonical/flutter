@@ -255,6 +255,17 @@ class FlutterDesktopView {
     flutter_linux_view_set_title(view_, title.c_str());
   }
 
+  // Sets the color drawn behind Flutter's content. The components are from 0
+  // to 1, and aren't premultiplied by |alpha|. Defaults to opaque black. Use
+  // an |alpha| of 0 for a transparent window, if the display server supports
+  // it.
+  void set_background_color(float red,
+                            float green,
+                            float blue,
+                            float alpha = 1.0f) {
+    flutter_linux_view_set_background_color(view_, red, green, blue, alpha);
+  }
+
   // The engine this view shows.
   const std::shared_ptr<FlutterDesktopEngine>& engine() const {
     return engine_;

@@ -32,6 +32,8 @@ source_set("flutter_linux_sources") {
   public = _public_headers + [ "event_loop.h" ]
 
   sources = [
+    "background_fill.cc",
+    "background_fill.h",
     "compositor.cc",
     "compositor.h",
     "egl_manager.cc",
@@ -44,6 +46,7 @@ source_set("flutter_linux_sources") {
     "flutter_linux_engine.h",
     "flutter_linux_view.cc",
     "flutter_linux_view.h",
+    "gl_saved_state.h",
     "gpu_device.cc",
     "gpu_device.h",
     "render_buffer.cc",
@@ -103,6 +106,7 @@ executable("flutter_linux_next_unittests") {
   testonly = true
 
   sources = [
+    "background_fill_unittests.cc",
     "event_loop_unittests.cc",
     "flutter_linux_unittests.cc",
   ]

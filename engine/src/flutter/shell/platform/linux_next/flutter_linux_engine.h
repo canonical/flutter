@@ -75,6 +75,9 @@ class FlutterLinuxEngine {
   // Tells the engine the size and scale of a view.
   void SendWindowMetrics(const FlutterWindowMetricsEvent& event);
 
+  // Asks the engine to draw a new frame, if it is running.
+  void ScheduleFrame();
+
   // Called when the user requests |view| be closed.
   void OnViewCloseRequested(FlutterLinuxView* view);
 

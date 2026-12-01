@@ -18,6 +18,7 @@ std::unique_ptr<FlutterLinuxView> FlutterLinuxView::Create(
   if (!view->window_) {
     return nullptr;
   }
+  view->window_->SetOpaque(true);
   return view;
 }
 
@@ -42,6 +43,24 @@ FlutterWindowMetricsEvent FlutterLinuxView::GetWindowMetrics() const {
 
 void FlutterLinuxView::SendWindowMetrics() {
   engine_->SendWindowMetrics(GetWindowMetrics());
+}
+
+Color FlutterLinuxView::background_color() const {
+  std::scoped_lock lock(background_color_mutex_);
+  return background_color_;
+}
+
+void FlutterLinuxView::SetBackgroundColor(const Color& color) {
+  {
+    std::scoped_lock lock(background_color_mutex_);
+    if (color == background_color_) {
+      return;
+    }
+    background_color_ = color;
+  }
+  window_->SetOpaque(color.alpha >= 1);
+  // Draw a frame with the new background.
+  engine_->ScheduleFrame();
 }
 
 void FlutterLinuxView::PresentBuffer(RenderBuffer* buffer) {

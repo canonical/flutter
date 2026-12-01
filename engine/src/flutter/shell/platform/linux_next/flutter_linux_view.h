@@ -6,9 +6,11 @@
 #define FLUTTER_SHELL_PLATFORM_LINUX_NEXT_FLUTTER_LINUX_VIEW_H_
 
 #include <memory>
+#include <mutex>
 
 #include "flutter/fml/macros.h"
 #include "flutter/shell/platform/embedder/embedder.h"
+#include "flutter/shell/platform/linux_next/background_fill.h"
 #include "flutter/shell/platform/linux_next/window.h"
 
 namespace flutter {
@@ -43,6 +45,14 @@ class FlutterLinuxView : public Window::Delegate {
   // Tells the engine the current size and scale of the view.
   void SendWindowMetrics();
 
+  // The color drawn behind Flutter's content, which is opaque black unless
+  // changed. May be called from any thread.
+  Color background_color() const;
+
+  // Sets the color drawn behind Flutter's content. A color that isn't opaque
+  // shows what is behind the window, if the display server supports it.
+  void SetBackgroundColor(const Color& color);
+
   // Shows a frame rendered by the engine. Called on the raster thread with
   // the render context current.
   void PresentBuffer(RenderBuffer* buffer);
@@ -59,6 +69,10 @@ class FlutterLinuxView : public Window::Delegate {
   FlutterLinuxEngine* engine_;
   FlutterViewId view_id_;
   std::unique_ptr<Window> window_;
+
+  // Read on the raster thread when frames are presented.
+  mutable std::mutex background_color_mutex_;
+  Color background_color_ = {.red = 0, .green = 0, .blue = 0, .alpha = 1};
 
   // Tasks posted to the platform thread hold a weak reference to this, so
   // they don't run after the view is destroyed.
