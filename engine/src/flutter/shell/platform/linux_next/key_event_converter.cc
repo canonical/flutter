@@ -176,24 +176,33 @@ void KeyEventConverter::SyncPressedKeys(uint64_t time,
     target.emplace(GetPhysicalKey(key.keycode), key.logical_key);
   }
 
+  // The state is updated before sending events, as the framework may handle
+  // them immediately and cause the keys to be synchronized again.
+  struct Event {
+    FlutterKeyEventType type;
+    uint64_t physical;
+    uint64_t logical;
+  };
+  std::vector<Event> events;
   for (auto it = pressed_keys_.begin(); it != pressed_keys_.end();) {
     if (target.count(it->first) > 0) {
       ++it;
       continue;
     }
-    uint64_t physical = it->first;
-    uint64_t logical = it->second;
+    events.push_back({kFlutterKeyEventTypeUp, it->first, it->second});
     it = pressed_keys_.erase(it);
-    SendSynthesized(time, kFlutterKeyEventTypeUp, physical, logical);
   }
-
   for (const auto& [physical, logical] : target) {
     if (pressed_keys_.count(physical) > 0) {
       continue;
     }
     pressed_keys_[physical] = logical;
     UpdateLockState(logical);
-    SendSynthesized(time, kFlutterKeyEventTypeDown, physical, logical);
+    events.push_back({kFlutterKeyEventTypeDown, physical, logical});
+  }
+
+  for (const Event& event : events) {
+    SendSynthesized(time, event.type, event.physical, event.logical);
   }
 }
 

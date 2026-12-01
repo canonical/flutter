@@ -4,8 +4,10 @@
 
 #include "flutter/shell/platform/linux_next/key_event_converter.h"
 
+#include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "gtest/gtest.h"
@@ -254,6 +256,35 @@ TEST_F(KeyEventConverterTest, SyncPressedKeys) {
   EXPECT_EQ(events_[0].type, kFlutterKeyEventTypeUp);
   EXPECT_EQ(events_[0].physical, kPhysicalShiftLeft);
   EXPECT_TRUE(converter_.pressed_keys().empty());
+}
+
+TEST(KeyEventConverterReentrancyTest, SyncPressedKeysWhileSyncing) {
+  std::vector<std::pair<FlutterKeyEventType, uint64_t>> events;
+  std::unique_ptr<KeyEventConverter> converter;
+  bool nested = false;
+  converter = std::make_unique<KeyEventConverter>(
+      [&](const FlutterKeyEvent& event, std::function<void(bool)> callback) {
+        events.emplace_back(event.type, event.physical);
+        // The framework handling the event loses focus, e.g. by destroying
+        // the window.
+        if (event.synthesized && !nested) {
+          nested = true;
+          converter->SyncPressedKeys(4000, {});
+        }
+      });
+  converter->HandleKey(1000,
+                       {.keycode = kKeycodeA, .logical_key = kLogicalKeyA},
+                       KeyAction::kDown, [](bool handled) {});
+  converter->HandleKey(
+      2000, {.keycode = kKeycodeShiftLeft, .logical_key = kLogicalShiftLeft},
+      KeyAction::kDown, [](bool handled) {});
+  events.clear();
+
+  converter->SyncPressedKeys(3000, {});
+  EXPECT_EQ(events, (std::vector<std::pair<FlutterKeyEventType, uint64_t>>{
+                        {kFlutterKeyEventTypeUp, kPhysicalKeyA},
+                        {kFlutterKeyEventTypeUp, kPhysicalShiftLeft}}));
+  EXPECT_TRUE(converter->pressed_keys().empty());
 }
 
 TEST_F(KeyEventConverterTest, SyncLockStates) {
