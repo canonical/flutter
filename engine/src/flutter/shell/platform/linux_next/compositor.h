@@ -13,6 +13,7 @@
 #include "flutter/fml/macros.h"
 #include "flutter/shell/platform/embedder/embedder.h"
 #include "flutter/shell/platform/linux_next/egl_manager.h"
+#include "flutter/shell/platform/linux_next/gpu_device.h"
 #include "flutter/shell/platform/linux_next/render_buffer.h"
 #include "flutter/shell/platform/linux_next/wayland/wayland_display.h"
 
@@ -24,13 +25,17 @@ class FlutterLinuxView;
 // buffers provided by the compositor, which are then shown in the view they
 // were rendered for.
 //
-// Each frame is copied from the GPU into shared memory (wl_shm).
+// Flutter renders each frame into a dmabuf, which is then handed directly to
+// the Wayland compositor without any copies. If the compositor or GPU can't
+// share dmabufs, each frame is instead copied from the GPU into shared memory
+// (wl_shm).
 //
 // Backing stores are created, collected and presented on the raster thread.
 class Compositor {
  public:
-  // |egl| and |display| must outlive the compositor.
-  Compositor(EGLManager* egl, WaylandDisplay* display);
+  // |gpu|, |egl| and |display| must outlive the compositor. |egl| must render
+  // on |gpu|.
+  Compositor(GpuDevice* gpu, EGLManager* egl, WaylandDisplay* display);
   ~Compositor();
 
   // Registers |view| to have frames for |view_id| presented to it. Called on
@@ -71,6 +76,10 @@ class Compositor {
   // them.
   PoolBuffer* GetBuffer(FlutterViewId view_id, int width, int height);
 
+  // Allocates a new buffer of the given size. Falls back to shared memory if
+  // the first dmabuf can't be allocated.
+  std::unique_ptr<RenderBuffer> AllocateBuffer(int width, int height);
+
   // Returns a free buffer of the given size from |pool|, or nullptr.
   static PoolBuffer* FindFreeBuffer(
       std::vector<std::unique_ptr<PoolBuffer>>& pool,
@@ -88,6 +97,7 @@ class Compositor {
   // the wait timed out or failed.
   bool WaitForBufferEvents(int timeout_ms);
 
+  GpuDevice* gpu_;
   EGLManager* egl_;
   WaylandDisplay* display_;
 
@@ -95,6 +105,15 @@ class Compositor {
   // the raster thread independently of the platform thread.
   wl_event_queue* queue_ = nullptr;
   wl_shm* shm_wrapper_ = nullptr;
+  zwp_linux_dmabuf_v1* dmabuf_wrapper_ = nullptr;
+
+  // True if buffers are shared as dmabufs. Only accessed on the raster thread
+  // once set.
+  bool use_dmabuf_ = false;
+
+  // True once a dmabuf has been allocated, after which there is no fallback
+  // to shared memory.
+  bool dmabuf_allocated_ = false;
 
   // Buffers for each view. Only accessed on the raster thread.
   std::map<FlutterViewId, std::vector<std::unique_ptr<PoolBuffer>>> pools_;
