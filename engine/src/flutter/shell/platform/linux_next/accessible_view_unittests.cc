@@ -278,6 +278,34 @@ TEST_F(AccessibleViewTest, MoveChild) {
   EXPECT_EQ(view.FindNode(3)->GetParent(), view.FindNode(2));
 }
 
+TEST_F(AccessibleViewTest, ReorderChildren) {
+  TestNode root(0, {1, 2, 3});
+  TestNode a(1);
+  TestNode b(2);
+  TestNode c(3);
+  Apply(view, {&root, &a, &b, &c});
+  sink.events.clear();
+
+  root.children = {3, 2, 1};
+  Apply(view, {&root});
+  EXPECT_EQ(
+      sink.Describe(),
+      (std::vector<std::string>{
+          "/w/0 ChildrenChanged:remove 2", "/w/0 ChildrenChanged:add 0",
+          "/w/0 ChildrenChanged:remove 2", "/w/0 ChildrenChanged:add 1"}));
+  EXPECT_EQ(view.FindNode(0)->GetChild(0), view.FindNode(3));
+  EXPECT_EQ(view.FindNode(0)->GetChild(1), view.FindNode(2));
+  EXPECT_EQ(view.FindNode(0)->GetChild(2), view.FindNode(1));
+  EXPECT_EQ(view.FindNode(1)->GetIndexInParent(), 2);
+  sink.events.clear();
+
+  root.children = {4, 3, 2, 1};
+  TestNode d(4);
+  Apply(view, {&root, &d});
+  EXPECT_EQ(sink.Describe(),
+            std::vector<std::string>{"/w/0 ChildrenChanged:add 0"});
+}
+
 TEST_F(AccessibleViewTest, RemoveUpdatedChild) {
   TestNode root(0, {1, 2});
   TestNode a(1);

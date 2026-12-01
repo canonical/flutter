@@ -847,11 +847,36 @@ void AccessibleView::RemoveSubtree(int32_t id,
 }
 
 void AccessibleView::EmitChanges(AccessibleNode* node, const Snapshot& old) {
-  std::set<int32_t> old_children(old.children.begin(), old.children.end());
+  // Children that were removed have already been reported, so the remaining
+  // old children are moved and new children inserted to match the new order.
+  std::set<int32_t> new_children(node->children_.begin(),
+                                 node->children_.end());
+  std::vector<int32_t> current;
+  for (int32_t child_id : old.children) {
+    if (new_children.count(child_id) != 0) {
+      current.push_back(child_id);
+    }
+  }
   for (size_t i = 0; i < node->children_.size(); i++) {
     int32_t child_id = node->children_[i];
+    if (i < current.size() && current[i] == child_id) {
+      continue;
+    }
     AccessibleNode* child = FindNode(child_id);
-    if (old_children.count(child_id) == 0 && child != nullptr) {
+    auto it = std::find(current.begin() + std::min(i, current.size()),
+                        current.end(), child_id);
+    if (it != current.end()) {
+      if (child != nullptr) {
+        Emit({.source = node,
+              .member = "ChildrenChanged",
+              .detail = "remove",
+              .detail1 = static_cast<int32_t>(it - current.begin()),
+              .data = child});
+      }
+      current.erase(it);
+    }
+    current.insert(current.begin() + i, child_id);
+    if (child != nullptr) {
       Emit({.source = node,
             .member = "ChildrenChanged",
             .detail = "add",
