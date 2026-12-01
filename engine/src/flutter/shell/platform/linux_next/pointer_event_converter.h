@@ -29,6 +29,8 @@ class PointerEventConverter : public InputHandler {
     // The number of physical pixels per logical pixel in the view.
     virtual double GetPointerScale() = 0;
 
+    // Sends events to the framework, which may destroy the converter
+    // before this returns.
     virtual void SendPointerEvents(const FlutterPointerEvent* events,
                                    size_t count) = 0;
 
@@ -71,11 +73,16 @@ class PointerEventConverter : public InputHandler {
                                        double x,
                                        double y) const;
 
-  // Sends a mouse event at the pointer position.
-  void SendMouseEvent(FlutterPointerPhase phase, uint64_t time);
+  // Queues a mouse event at the pointer position.
+  void QueueMouseEvent(FlutterPointerPhase phase, uint64_t time);
 
-  // Sends a touchpad pan/zoom event at the pointer position.
-  void SendPanZoomEvent(FlutterPointerPhase phase, uint64_t time);
+  // Queues a touchpad pan/zoom event at the pointer position.
+  void QueuePanZoomEvent(FlutterPointerPhase phase, uint64_t time);
+
+  // Sends and clears queued events. The delegate may destroy this converter
+  // while handling them, so this must be the last thing an input handler
+  // does.
+  void SendEvents(std::vector<FlutterPointerEvent>* events);
 
   // Queues an event for a touch point, sent on the next touch frame.
   void QueueTouchEvent(FlutterPointerPhase phase,
@@ -96,7 +103,7 @@ class PointerEventConverter : public InputHandler {
   double pointer_y_ = 0;
   int64_t buttons_ = 0;
 
-  // Starts a touchpad pan/zoom gesture, ending any in progress.
+  // Queues the start of a touchpad pan/zoom gesture, ending any in progress.
   void StartPanZoom(uint64_t time, bool pinch);
   void EndPanZoom(uint64_t time);
 
@@ -117,6 +124,10 @@ class PointerEventConverter : public InputHandler {
   };
   std::map<int32_t, TouchPoint> touch_points_;
   std::vector<FlutterPointerEvent> touch_events_;
+
+  // Mouse and touchpad events to send when the current input event has been
+  // handled.
+  std::vector<FlutterPointerEvent> events_;
 
   FML_DISALLOW_COPY_AND_ASSIGN(PointerEventConverter);
 };

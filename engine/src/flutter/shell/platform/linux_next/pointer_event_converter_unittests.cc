@@ -7,6 +7,9 @@
 #include <linux/input-event-codes.h>
 
 #include <cmath>
+#include <cstring>
+#include <functional>
+#include <new>
 #include <vector>
 
 #include "gtest/gtest.h"
@@ -35,6 +38,79 @@ class TestDelegate : public PointerEventConverter::Delegate {
   std::vector<size_t> batches;
   int entered = 0;
 };
+
+// A delegate that destroys the converter when it receives events, as the
+// framework can by closing the view. The converter's memory is then filled
+// with a marker, so that any later use of it is detected.
+class DestroyingDelegate : public PointerEventConverter::Delegate {
+ public:
+  static constexpr unsigned char kMarker = 0xa5;
+
+  DestroyingDelegate() {
+    converter_ = new (storage_) PointerEventConverter(this, kViewId);
+  }
+
+  ~DestroyingDelegate() override {
+    if (converter_ != nullptr) {
+      converter_->~PointerEventConverter();
+    }
+  }
+
+  PointerEventConverter* converter() { return converter_; }
+
+  // Destroys the converter when the next events are sent.
+  void DestroyOnSend() { destroy_on_send_ = true; }
+
+  // Returns true if the converter has been destroyed and its memory hasn't
+  // been touched since.
+  bool destroyed_and_unused() const {
+    if (converter_ != nullptr) {
+      return false;
+    }
+    for (unsigned char byte : storage_) {
+      if (byte != kMarker) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  double GetPointerScale() override { return 1.0; }
+
+  void SendPointerEvents(const FlutterPointerEvent* events,
+                         size_t count) override {
+    sent += count;
+    if (destroy_on_send_ && converter_ != nullptr) {
+      converter_->~PointerEventConverter();
+      converter_ = nullptr;
+      memset(storage_, kMarker, sizeof(storage_));
+    }
+  }
+
+  void OnPointerEntered() override {}
+
+  size_t sent = 0;
+
+ private:
+  alignas(PointerEventConverter) unsigned char storage_[sizeof(
+      PointerEventConverter)];
+  PointerEventConverter* converter_ = nullptr;
+  bool destroy_on_send_ = false;
+};
+
+// Checks the converter isn't used after it is destroyed while sending the
+// events for |input|.
+void ExpectDestroyedSafely(
+    const std::function<void(PointerEventConverter*)>& setup,
+    const std::function<void(PointerEventConverter*)>& input) {
+  DestroyingDelegate delegate;
+  setup(delegate.converter());
+  size_t sent = delegate.sent;
+  delegate.DestroyOnSend();
+  input(delegate.converter());
+  EXPECT_GT(delegate.sent, sent);
+  EXPECT_TRUE(delegate.destroyed_and_unused());
+}
 
 }  // namespace
 
@@ -277,6 +353,32 @@ TEST(PointerEventConverterTest, TouchCancel) {
   EXPECT_EQ(delegate.events[3].phase, kCancel);
   EXPECT_EQ(delegate.events[4].phase, kRemove);
   EXPECT_EQ(delegate.events[4].timestamp, 2000u);
+}
+
+TEST(PointerEventConverterTest, DestroyedWhileSendingEvents) {
+  auto none = [](PointerEventConverter* converter) {};
+  auto enter = [](PointerEventConverter* converter) {
+    converter->OnPointerEnter(1000, 10, 10);
+  };
+  ExpectDestroyedSafely(none, enter);
+  ExpectDestroyedSafely(enter, [](PointerEventConverter* converter) {
+    converter->OnPointerLeave(2000);
+  });
+  ExpectDestroyedSafely(enter, [](PointerEventConverter* converter) {
+    converter->OnPointerButton(1, 2000, BTN_LEFT, true);
+  });
+  // Ends the pan in progress and starts a pinch.
+  ExpectDestroyedSafely(
+      [](PointerEventConverter* converter) {
+        converter->OnPointerEnter(1000, 10, 10);
+        converter->OnPointerScroll(
+            2000, {.source = WL_POINTER_AXIS_SOURCE_FINGER, .dx = 1});
+      },
+      [](PointerEventConverter* converter) { converter->OnPinchBegin(3000); });
+  ExpectDestroyedSafely(none, [](PointerEventConverter* converter) {
+    converter->OnTouchDown(1, 1000, 1, 10, 10);
+    converter->OnTouchFrame();
+  });
 }
 
 }  // namespace testing

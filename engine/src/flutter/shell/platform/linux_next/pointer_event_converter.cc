@@ -66,18 +66,18 @@ FlutterPointerEvent PointerEventConverter::MakePointerEvent(
   return event;
 }
 
-void PointerEventConverter::SendMouseEvent(FlutterPointerPhase phase,
-                                           uint64_t time) {
+void PointerEventConverter::QueueMouseEvent(FlutterPointerPhase phase,
+                                            uint64_t time) {
   FlutterPointerEvent event =
       MakePointerEvent(phase, time, pointer_x_, pointer_y_);
   event.device = kMouseDevice;
   event.device_kind = kFlutterPointerDeviceKindMouse;
   event.buttons = buttons_;
-  delegate_->SendPointerEvents(&event, 1);
+  events_.push_back(event);
 }
 
-void PointerEventConverter::SendPanZoomEvent(FlutterPointerPhase phase,
-                                             uint64_t time) {
+void PointerEventConverter::QueuePanZoomEvent(FlutterPointerPhase phase,
+                                              uint64_t time) {
   FlutterPointerEvent event =
       MakePointerEvent(phase, time, pointer_x_, pointer_y_);
   event.device = kPanZoomDevice;
@@ -86,7 +86,20 @@ void PointerEventConverter::SendPanZoomEvent(FlutterPointerPhase phase,
   event.pan_y = pan_y_;
   event.scale = scale_;
   event.rotation = rotation_;
-  delegate_->SendPointerEvents(&event, 1);
+  events_.push_back(event);
+}
+
+void PointerEventConverter::SendEvents(
+    std::vector<FlutterPointerEvent>* events) {
+  if (events->empty()) {
+    return;
+  }
+  // The framework handles the events before this returns, and may destroy
+  // the view and this converter, so nothing is accessed afterwards.
+  std::vector<FlutterPointerEvent> sent = std::move(*events);
+  events->clear();
+  Delegate* delegate = delegate_;
+  delegate->SendPointerEvents(sent.data(), sent.size());
 }
 
 void PointerEventConverter::StartPanZoom(uint64_t time, bool pinch) {
@@ -97,7 +110,7 @@ void PointerEventConverter::StartPanZoom(uint64_t time, bool pinch) {
   pan_y_ = 0;
   scale_ = 1.0;
   rotation_ = 0;
-  SendPanZoomEvent(kPanZoomStart, time);
+  QueuePanZoomEvent(kPanZoomStart, time);
 }
 
 void PointerEventConverter::EndPanZoom(uint64_t time) {
@@ -106,7 +119,7 @@ void PointerEventConverter::EndPanZoom(uint64_t time) {
   }
   pan_active_ = false;
   pinch_active_ = false;
-  SendPanZoomEvent(kPanZoomEnd, time);
+  QueuePanZoomEvent(kPanZoomEnd, time);
 }
 
 void PointerEventConverter::OnPointerEnter(uint64_t time, double x, double y) {
@@ -114,8 +127,9 @@ void PointerEventConverter::OnPointerEnter(uint64_t time, double x, double y) {
   pointer_x_ = x;
   pointer_y_ = y;
   buttons_ = 0;
-  SendMouseEvent(kAdd, time);
   delegate_->OnPointerEntered();
+  QueueMouseEvent(kAdd, time);
+  SendEvents(&events_);
 }
 
 void PointerEventConverter::OnPointerLeave(uint64_t time) {
@@ -124,9 +138,10 @@ void PointerEventConverter::OnPointerLeave(uint64_t time) {
   }
   EndPanZoom(time);
   // The engine cancels any press in progress.
-  SendMouseEvent(kRemove, time);
+  QueueMouseEvent(kRemove, time);
   pointer_inside_ = false;
   buttons_ = 0;
+  SendEvents(&events_);
 }
 
 void PointerEventConverter::OnPointerMotion(uint64_t time, double x, double y) {
@@ -135,7 +150,8 @@ void PointerEventConverter::OnPointerMotion(uint64_t time, double x, double y) {
   }
   pointer_x_ = x;
   pointer_y_ = y;
-  SendMouseEvent(buttons_ != 0 ? kMove : kHover, time);
+  QueueMouseEvent(buttons_ != 0 ? kMove : kHover, time);
+  SendEvents(&events_);
 }
 
 void PointerEventConverter::OnPointerButton(uint32_t serial,
@@ -160,7 +176,8 @@ void PointerEventConverter::OnPointerButton(uint32_t serial,
     buttons_ &= ~flutter_button;
     phase = buttons_ == 0 ? kUp : kMove;
   }
-  SendMouseEvent(phase, time);
+  QueueMouseEvent(phase, time);
+  SendEvents(&events_);
 }
 
 void PointerEventConverter::OnPointerScroll(uint64_t time,
@@ -189,11 +206,12 @@ void PointerEventConverter::OnPointerScroll(uint64_t time,
     if (dx != 0 || dy != 0) {
       pan_x_ -= dx;
       pan_y_ -= dy;
-      SendPanZoomEvent(kPanZoomUpdate, time);
+      QueuePanZoomEvent(kPanZoomUpdate, time);
     }
     if (scroll.stop) {
       EndPanZoom(time);
     }
+    SendEvents(&events_);
     return;
   }
 
@@ -208,7 +226,8 @@ void PointerEventConverter::OnPointerScroll(uint64_t time,
   event.signal_kind = kFlutterPointerSignalKindScroll;
   event.scroll_delta_x = dx;
   event.scroll_delta_y = dy;
-  delegate_->SendPointerEvents(&event, 1);
+  events_.push_back(event);
+  SendEvents(&events_);
 }
 
 int32_t PointerEventConverter::AllocateTouchDevice() {
@@ -292,8 +311,7 @@ void PointerEventConverter::OnTouchCancel() {
 }
 
 void PointerEventConverter::OnTouchFrame() {
-  delegate_->SendPointerEvents(touch_events_.data(), touch_events_.size());
-  touch_events_.clear();
+  SendEvents(&touch_events_);
 }
 
 void PointerEventConverter::OnPinchBegin(uint64_t time) {
@@ -301,6 +319,7 @@ void PointerEventConverter::OnPinchBegin(uint64_t time) {
     return;
   }
   StartPanZoom(time, true);
+  SendEvents(&events_);
 }
 
 void PointerEventConverter::OnPinchUpdate(uint64_t time,
@@ -316,13 +335,15 @@ void PointerEventConverter::OnPinchUpdate(uint64_t time,
   pan_y_ += dy * pixel_scale;
   scale_ = scale;
   rotation_ += rotation * M_PI / 180.0;
-  SendPanZoomEvent(kPanZoomUpdate, time);
+  QueuePanZoomEvent(kPanZoomUpdate, time);
+  SendEvents(&events_);
 }
 
 void PointerEventConverter::OnPinchEnd(uint64_t time, bool cancelled) {
   if (pinch_active_) {
     EndPanZoom(time);
   }
+  SendEvents(&events_);
 }
 
 }  // namespace flutter
