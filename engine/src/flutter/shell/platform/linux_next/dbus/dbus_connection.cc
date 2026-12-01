@@ -327,6 +327,61 @@ void DBusConnection::AddMatch(std::string_view rule) {
   Send(message);
 }
 
+void DBusConnection::WatchName(const std::string& name) {
+  if (name == kBusName || name_owners_.count(name) != 0) {
+    return;
+  }
+  name_owners_[name] = "";
+  // The bus handles requests in order, so changes after the owner is looked
+  // up arrive after the reply.
+  AddMatch(std::string("type='signal',sender='") + kBusName + "',interface='" +
+           kBusInterface + "',member='NameOwnerChanged',arg0='" + name + "'");
+  DBusMessage message = DBusMessage::MethodCall(kBusName, kBusPath,
+                                                kBusInterface, "GetNameOwner");
+  message.writer().WriteString(name);
+  Call(message, [this, name](const DBusMessage* reply) {
+    std::string owner;
+    if (reply == nullptr || reply->type() != DBusMessage::Type::kMethodReturn ||
+        !reply->reader().ReadString(&owner)) {
+      // The name isn't owned.
+      return;
+    }
+    auto it = name_owners_.find(name);
+    if (it != name_owners_.end()) {
+      it->second = owner;
+    }
+  });
+}
+
+bool DBusConnection::IsFrom(const DBusMessage& message,
+                            std::string_view name) const {
+  // The bus sets the sender of every message to the unique name of the
+  // connection that sent it, except for its own messages.
+  if (name == kBusName) {
+    return message.sender() == kBusName;
+  }
+  auto it = name_owners_.find(name);
+  return it != name_owners_.end() && !it->second.empty() &&
+         message.sender() == it->second;
+}
+
+void DBusConnection::HandleNameOwnerChanged(const DBusMessage& signal) {
+  if (signal.sender() != kBusName || signal.interface() != kBusInterface ||
+      signal.member() != "NameOwnerChanged") {
+    return;
+  }
+  DBusReader reader = signal.reader();
+  std::string name, old_owner, new_owner;
+  if (!reader.ReadString(&name) || !reader.ReadString(&old_owner) ||
+      !reader.ReadString(&new_owner)) {
+    return;
+  }
+  auto it = name_owners_.find(name);
+  if (it != name_owners_.end()) {
+    it->second = new_owner;
+  }
+}
+
 void DBusConnection::Write(std::vector<uint8_t> data) {
   output_.insert(output_.end(), data.begin(), data.end());
   Flush();
@@ -533,6 +588,7 @@ bool DBusConnection::Dispatch(const DBusMessage& message) {
       return !alive.expired();
     }
     case DBusMessage::Type::kSignal:
+      HandleNameOwnerChanged(message);
       if (signal_handler_) {
         signal_handler_(message);
       }
@@ -579,6 +635,9 @@ void DBusConnection::Disconnect() {
   watch_ = 0;
   socket_.reset();
   unique_name_.clear();
+  for (auto& [name, owner] : name_owners_) {
+    owner.clear();
+  }
   output_.clear();
   input_.clear();
   incoming_.clear();

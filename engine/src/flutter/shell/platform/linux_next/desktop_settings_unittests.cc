@@ -172,6 +172,7 @@ class DesktopSettingsBusTest : public ::testing::Test {
         accept4(listen_fd_.get(), nullptr, nullptr, SOCK_CLOEXEC));
     ASSERT_TRUE(bus_fd.is_valid());
     bus_ = std::make_unique<FakeBus>(std::move(bus_fd));
+    bus_->SetNameOwner("org.freedesktop.portal.Desktop", ":1.7");
     bus_->Start();
   }
 
@@ -238,9 +239,22 @@ TEST_F(DesktopSettingsBusTest, ReadsAllAndWatchesChanges) {
   EXPECT_TRUE(settings_->dark());
   EXPECT_EQ(settings_->text_scaling_factor(), 1.25);
 
+  // Signals sent directly from other connections are ignored.
+  DBusMessage spoofed =
+      DBusMessage::Signal("/org/freedesktop/portal/desktop",
+                          "org.freedesktop.portal.Settings", "SettingChanged");
+  spoofed.set_sender(":1.99");
+  spoofed.writer().WriteString(kGnomeInterface);
+  spoofed.writer().WriteString("text-scaling-factor");
+  spoofed.writer().OpenVariant("d");
+  spoofed.writer().WriteDouble(3.0);
+  spoofed.writer().CloseVariant();
+  bus_->Send(spoofed);
+
   DBusMessage signal =
       DBusMessage::Signal("/org/freedesktop/portal/desktop",
                           "org.freedesktop.portal.Settings", "SettingChanged");
+  signal.set_sender(":1.7");
   signal.writer().WriteString(kAppearance);
   signal.writer().WriteString("color-scheme");
   signal.writer().OpenVariant("u");
@@ -250,6 +264,7 @@ TEST_F(DesktopSettingsBusTest, ReadsAllAndWatchesChanges) {
 
   ASSERT_TRUE(RunUntil(loop_, [this]() { return observer_.count == 2; }));
   EXPECT_FALSE(settings_->dark());
+  EXPECT_EQ(settings_->text_scaling_factor(), 1.25);
 }
 
 }  // namespace testing

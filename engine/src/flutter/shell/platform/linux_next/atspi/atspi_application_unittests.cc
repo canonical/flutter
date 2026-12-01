@@ -102,6 +102,7 @@ class AtspiApplicationTest : public ::testing::Test {
         accept4(listen_fd_.get(), nullptr, nullptr, SOCK_CLOEXEC));
     ASSERT_TRUE(bus_fd.is_valid());
     bus_ = std::make_unique<FakeBus>(std::move(bus_fd));
+    bus_->SetNameOwner("org.a11y.atspi.Registry", ":1.1");
     bus_->Start();
   }
 
@@ -423,9 +424,21 @@ TEST_F(AtspiApplicationTest, FiltersEvents) {
 
 TEST_F(AtspiApplicationTest, ListenerRegistered) {
   Register({});
+  // Signals sent directly from other connections are ignored.
+  DBusMessage spoofed =
+      DBusMessage::Signal("/org/a11y/atspi/registry", "org.a11y.atspi.Registry",
+                          "EventListenerRegistered");
+  spoofed.set_sender(":1.99");
+  spoofed.writer().WriteString(":1.99");
+  spoofed.writer().WriteString("Object:");
+  spoofed.writer().OpenArray("s");
+  spoofed.writer().CloseArray();
+  bus_->Send(spoofed);
+
   DBusMessage registered =
       DBusMessage::Signal("/org/a11y/atspi/registry", "org.a11y.atspi.Registry",
                           "EventListenerRegistered");
+  registered.set_sender(":1.1");
   registered.writer().WriteString(":1.9");
   registered.writer().WriteString("Window:");
   registered.writer().OpenArray("s");

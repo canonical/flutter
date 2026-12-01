@@ -11,6 +11,7 @@
 #include <cstring>
 #include <string>
 #include <thread>
+#include <vector>
 
 #include "flutter/shell/platform/linux_next/dbus/fake_dbus_bus.h"
 #include "gtest/gtest.h"
@@ -169,6 +170,62 @@ TEST(DBusConnectionTest, Signal) {
   bus.Send(DBusMessage::Signal("/obj", "org.example", "Changed"));
   EXPECT_TRUE(RunUntil(loop, [&member]() { return !member.empty(); }));
   EXPECT_EQ(member, "Changed");
+}
+
+TEST(DBusConnectionTest, IsFromWatchedNameOwner) {
+  EventLoop loop;
+  FakeBus bus;
+  DBusConnection connection(&loop, bus.TakeClientFd());
+  std::vector<std::string> senders;
+  connection.set_signal_handler(
+      [&connection, &senders](const DBusMessage& signal) {
+        if (signal.member() == "Changed" &&
+            connection.IsFrom(signal, "org.example")) {
+          senders.push_back(signal.sender());
+        }
+      });
+  connection.WatchName("org.example");
+  bus.Start();
+  std::optional<DBusMessage> match = bus.ReadMessage();
+  ASSERT_TRUE(match.has_value());
+  EXPECT_EQ(match->member(), "AddMatch");
+  std::optional<DBusMessage> get_owner = bus.ReadMessage();
+  ASSERT_TRUE(get_owner.has_value());
+  EXPECT_EQ(get_owner->member(), "GetNameOwner");
+  DBusMessage reply = DBusMessage::MethodReturn(*get_owner);
+  reply.set_sender("org.freedesktop.DBus");
+  reply.writer().WriteString(":1.7");
+  bus.Send(reply);
+
+  auto send = [&bus](const std::string& sender) {
+    DBusMessage signal = DBusMessage::Signal("/obj", "org.example", "Changed");
+    signal.set_sender(sender);
+    bus.Send(signal);
+  };
+  // Signals sent directly by other connections are ignored.
+  send(":1.99");
+  send(":1.7");
+  EXPECT_TRUE(RunUntil(loop, [&senders]() { return senders.size() == 1; }));
+
+  // Only the bus can report a change of owner.
+  DBusMessage spoofed = DBusMessage::Signal(
+      "/org/freedesktop/DBus", "org.freedesktop.DBus", "NameOwnerChanged");
+  spoofed.set_sender(":1.99");
+  spoofed.writer().WriteString("org.example");
+  spoofed.writer().WriteString(":1.7");
+  spoofed.writer().WriteString(":1.99");
+  bus.Send(spoofed);
+  send(":1.99");
+
+  DBusMessage changed = FakeBus::BusSignal("NameOwnerChanged");
+  changed.writer().WriteString("org.example");
+  changed.writer().WriteString(":1.7");
+  changed.writer().WriteString(":1.8");
+  bus.Send(changed);
+  send(":1.7");
+  send(":1.8");
+  EXPECT_TRUE(RunUntil(loop, [&senders]() { return senders.size() == 2; }));
+  EXPECT_EQ(senders, (std::vector<std::string>{":1.7", ":1.8"}));
 }
 
 TEST(DBusConnectionTest, DestroyInCallback) {

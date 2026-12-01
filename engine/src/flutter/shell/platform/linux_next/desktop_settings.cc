@@ -154,6 +154,7 @@ void DesktopSettings::RemoveObserver(Observer* observer) {
 }
 
 void DesktopSettings::OnReady() {
+  session_->WatchName(kPortalName);
   session_->AddMatch(std::string("type='signal',sender='") + kPortalName +
                      "',path='" + kPortalPath + "',interface='" +
                      kSettingsInterface + "',member='SettingChanged'");
@@ -202,7 +203,7 @@ void DesktopSettings::ReadAll(DBusReader& reader) {
 }
 
 void DesktopSettings::OnSignal(const DBusMessage& signal) {
-  if (signal.path() != kPortalPath ||
+  if (!session_->IsFrom(signal, kPortalName) || signal.path() != kPortalPath ||
       signal.interface() != kSettingsInterface ||
       signal.member() != "SettingChanged") {
     return;

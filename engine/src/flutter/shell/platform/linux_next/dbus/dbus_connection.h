@@ -84,7 +84,8 @@ class DBusConnection {
     method_handler_ = std::move(handler);
   }
 
-  // Handles signals received by this connection.
+  // Handles signals received by this connection. Signals can be sent to the
+  // connection by any other connection, so use IsFrom to check the sender.
   void set_signal_handler(SignalHandler handler) {
     signal_handler_ = std::move(handler);
   }
@@ -112,6 +113,15 @@ class DBusConnection {
   // Subscribes to signals matching |rule| from other connections.
   void AddMatch(std::string_view rule);
 
+  // Tracks which connection owns the well-known bus name |name|, so that
+  // IsFrom can check messages are from it. Call before subscribing to its
+  // signals, so the owner is known before they arrive.
+  void WatchName(const std::string& name);
+
+  // True if |message| was sent by the current owner of |name|, which must be
+  // watched with WatchName, or by the bus itself if |name| is the bus name.
+  bool IsFrom(const DBusMessage& message, std::string_view name) const;
+
  private:
   struct PendingCall {
     ReplyCallback callback;
@@ -137,6 +147,8 @@ class DBusConnection {
   // waiting for a reply.
   void ScheduleDispatch();
   bool Dispatch(const DBusMessage& message);
+  // Updates the owners of watched names from a NameOwnerChanged signal.
+  void HandleNameOwnerChanged(const DBusMessage& signal);
   void OnTimeout(uint32_t serial);
   void Disconnect();
 
@@ -164,6 +176,8 @@ class DBusConnection {
   std::function<void()> disconnected_callback_;
   MethodHandler method_handler_;
   SignalHandler signal_handler_;
+  // The unique names owning watched names, empty if not owned or not known.
+  std::map<std::string, std::string, std::less<>> name_owners_;
 
   // Reset on destruction, so callbacks and tasks can detect it.
   std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);

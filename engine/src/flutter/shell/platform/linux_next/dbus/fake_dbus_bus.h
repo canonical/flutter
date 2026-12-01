@@ -11,6 +11,7 @@
 
 #include <chrono>
 #include <cstring>
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -77,18 +78,27 @@ class FakeBus {
     }
   }
 
+  // Makes the bus report |owner| as the owner of |name|. GetNameOwner calls
+  // for |name| are answered without being returned from ReadMessage.
+  void SetNameOwner(const std::string& name, const std::string& owner) {
+    name_owners_[name] = owner;
+  }
+
   std::optional<DBusMessage> ReadMessage() {
-    if (!Fill(16)) {
-      return std::nullopt;
+    while (true) {
+      std::optional<DBusMessage> message = ReadAnyMessage();
+      if (!message.has_value() || !AnswerGetNameOwner(*message)) {
+        return message;
+      }
     }
-    size_t length = DBusMessage::GetLength(input_.data(), input_.size());
-    if (length == 0 || !Fill(length)) {
-      return std::nullopt;
-    }
-    std::optional<DBusMessage> message =
-        DBusMessage::Parse(input_.data(), length);
-    input_.erase(input_.begin(), input_.begin() + length);
-    return message;
+  }
+
+  // Returns a signal from the bus itself.
+  static DBusMessage BusSignal(std::string member) {
+    DBusMessage signal = DBusMessage::Signal(
+        "/org/freedesktop/DBus", "org.freedesktop.DBus", std::move(member));
+    signal.set_sender("org.freedesktop.DBus");
+    return signal;
   }
 
   void Write(std::string_view text) {
@@ -145,9 +155,45 @@ class FakeBus {
   }
 
  private:
+  std::optional<DBusMessage> ReadAnyMessage() {
+    if (!Fill(16)) {
+      return std::nullopt;
+    }
+    size_t length = DBusMessage::GetLength(input_.data(), input_.size());
+    if (length == 0 || !Fill(length)) {
+      return std::nullopt;
+    }
+    std::optional<DBusMessage> message =
+        DBusMessage::Parse(input_.data(), length);
+    input_.erase(input_.begin(), input_.begin() + length);
+    return message;
+  }
+
+  bool AnswerGetNameOwner(const DBusMessage& message) {
+    if (message.type() != DBusMessage::Type::kMethodCall ||
+        message.destination() != "org.freedesktop.DBus" ||
+        message.member() != "GetNameOwner") {
+      return false;
+    }
+    std::string name;
+    if (!message.reader().ReadString(&name)) {
+      return false;
+    }
+    auto it = name_owners_.find(name);
+    if (it == name_owners_.end()) {
+      return false;
+    }
+    DBusMessage reply = DBusMessage::MethodReturn(message);
+    reply.set_sender("org.freedesktop.DBus");
+    reply.writer().WriteString(it->second);
+    Send(reply);
+    return true;
+  }
+
   fml::UniqueFD bus_fd_;
   fml::UniqueFD client_fd_;
   std::vector<uint8_t> input_;
+  std::map<std::string, std::string> name_owners_;
   uint32_t serial_ = 1;
 };
 

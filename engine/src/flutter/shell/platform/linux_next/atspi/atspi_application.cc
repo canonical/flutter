@@ -144,6 +144,7 @@ void AtspiApplication::Start() {
 }
 
 void AtspiApplication::OnSessionReady() {
+  session_->WatchName(kStatusName);
   session_->AddMatch(std::string("type='signal',sender='") + kStatusName +
                      "',path='" + kStatusPath + "',interface='" +
                      kPropertiesInterface + "',member='PropertiesChanged'");
@@ -164,7 +165,7 @@ void AtspiApplication::OnSessionReady() {
 }
 
 void AtspiApplication::OnSessionSignal(const DBusMessage& signal) {
-  if (signal.path() != kStatusPath ||
+  if (!session_->IsFrom(signal, kStatusName) || signal.path() != kStatusPath ||
       signal.interface() != kPropertiesInterface ||
       signal.member() != "PropertiesChanged") {
     return;
@@ -270,13 +271,11 @@ void AtspiApplication::DisconnectAccessibilityBus() {
 }
 
 void AtspiApplication::Register() {
+  // Watching the registry also subscribes to its NameOwnerChanged signals.
+  accessibility_bus_->WatchName(kRegistryName);
   accessibility_bus_->AddMatch(std::string("type='signal',interface='") +
                                kRegistryInterface + "',sender='" +
                                kRegistryName + "'");
-  accessibility_bus_->AddMatch(
-      std::string("type='signal',interface='org.freedesktop.DBus',"
-                  "member='NameOwnerChanged',arg0='") +
-      kRegistryName + "'");
 
   DBusMessage call = DBusMessage::MethodCall(kRegistryName, kRootPath,
                                              kSocketInterface, "Embed");
@@ -333,7 +332,8 @@ void AtspiApplication::RequestRegisteredEvents() {
 
 void AtspiApplication::OnAccessibilitySignal(const DBusMessage& signal) {
   DBusReader reader = signal.reader();
-  if (signal.interface() == "org.freedesktop.DBus" &&
+  if (accessibility_bus_->IsFrom(signal, "org.freedesktop.DBus") &&
+      signal.interface() == "org.freedesktop.DBus" &&
       signal.member() == "NameOwnerChanged") {
     std::string name, old_owner, new_owner;
     if (reader.ReadString(&name) && reader.ReadString(&old_owner) &&
@@ -344,7 +344,8 @@ void AtspiApplication::OnAccessibilitySignal(const DBusMessage& signal) {
     }
     return;
   }
-  if (signal.interface() != kRegistryInterface) {
+  if (!accessibility_bus_->IsFrom(signal, kRegistryName) ||
+      signal.interface() != kRegistryInterface) {
     return;
   }
   std::string bus, event;

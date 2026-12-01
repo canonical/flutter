@@ -226,6 +226,9 @@ class DBusMessage {
   const std::string& error_name() const { return error_name_; }
   const std::string& destination() const { return destination_; }
   const std::string& sender() const { return sender_; }
+  // The bus sets the sender of messages it forwards, so this is only for
+  // tests.
+  void set_sender(std::string sender) { sender_ = std::move(sender); }
   const std::string& signature() const { return body_.signature(); }
 
   // True if this is a method call the sender expects a reply to.
