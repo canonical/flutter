@@ -278,6 +278,24 @@ TEST_F(AccessibleViewTest, MoveChild) {
   EXPECT_EQ(view.FindNode(3)->GetParent(), view.FindNode(2));
 }
 
+TEST_F(AccessibleViewTest, RemoveUpdatedChild) {
+  TestNode root(0, {1, 2});
+  TestNode a(1);
+  a.SetLabel("A");
+  TestNode b(2);
+  Apply(view, {&root, &a, &b});
+  sink.events.clear();
+
+  // 1 is updated in the same update that removes it from its parent.
+  root.children = {2};
+  a.SetLabel("Changed");
+  a.flags.is_focused = kFlutterTristateTrue;
+  Apply(view, {&root, &a});
+  EXPECT_EQ(view.FindNode(1), nullptr);
+  EXPECT_EQ(sink.Describe(),
+            std::vector<std::string>{"/w/0 ChildrenChanged:remove 0"});
+}
+
 TEST_F(AccessibleViewTest, Focus) {
   TestNode root(0, {1, 2});
   TestNode a(1);

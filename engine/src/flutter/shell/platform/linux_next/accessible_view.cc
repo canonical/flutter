@@ -691,8 +691,9 @@ void AccessibleView::Update(const FlutterSemanticsUpdate2& update) {
                                    action->override_action};
   }
 
-  // Apply the new properties, remembering the old ones.
-  std::vector<std::pair<AccessibleNode*, std::optional<Snapshot>>> updated;
+  // Apply the new properties, remembering the old ones. Nodes are referred to
+  // by ID, as an updated node may be removed if no parent lists it.
+  std::vector<std::pair<int32_t, std::optional<Snapshot>>> updated;
   bool root_added = false;
   for (size_t i = 0; i < update.node_count; i++) {
     const FlutterSemanticsNode2* data = update.nodes[i];
@@ -705,13 +706,14 @@ void AccessibleView::Update(const FlutterSemanticsUpdate2& update) {
       root_added |= data->id == 0;
     }
     node->Update(*data);
-    updated.emplace_back(node.get(), std::move(snapshot));
+    updated.emplace_back(data->id, std::move(snapshot));
   }
 
   // Link children to their parents. Nodes that are still children are
   // kept, even if they moved.
   std::map<int32_t, bool> kept;
-  for (auto& [node, snapshot] : updated) {
+  for (auto& [id, snapshot] : updated) {
+    AccessibleNode* node = FindNode(id);
     for (int32_t child_id : node->children_) {
       kept[child_id] = true;
       AccessibleNode* child = FindNode(child_id);
@@ -726,10 +728,11 @@ void AccessibleView::Update(const FlutterSemanticsUpdate2& update) {
   // Report and remove children that are no longer present. The objects are
   // removed after reporting, so the events can refer to them.
   std::vector<int32_t> removed;
-  for (auto& [node, snapshot] : updated) {
+  for (auto& [id, snapshot] : updated) {
     if (!snapshot.has_value()) {
       continue;
     }
+    AccessibleNode* node = FindNode(id);
     std::set<int32_t> new_children(node->children_.begin(),
                                    node->children_.end());
     for (size_t i = snapshot->children.size(); i > 0; i--) {
@@ -762,9 +765,10 @@ void AccessibleView::Update(const FlutterSemanticsUpdate2& update) {
           .data = FindNode(0)});
   }
 
-  std::set<AccessibleNode*> selection_changed;
-  for (auto& [node, snapshot] : updated) {
-    if (!snapshot.has_value()) {
+  std::set<int32_t> selection_changed;
+  for (auto& [id, snapshot] : updated) {
+    AccessibleNode* node = FindNode(id);
+    if (node == nullptr || !snapshot.has_value()) {
       continue;
     }
     if (active) {
@@ -772,13 +776,15 @@ void AccessibleView::Update(const FlutterSemanticsUpdate2& update) {
       bool selected = node->GetStates().Contains(AtspiState::kSelected);
       if (selected != snapshot->states.Contains(AtspiState::kSelected) &&
           node->parent_ != nullptr) {
-        selection_changed.insert(node->parent_);
+        selection_changed.insert(node->parent_->id());
       }
     }
     node->ContinueSetValue(snapshot->value);
   }
-  for (AccessibleNode* container : selection_changed) {
-    Emit({.source = container, .member = "SelectionChanged"});
+  for (int32_t container_id : selection_changed) {
+    if (AccessibleNode* container = FindNode(container_id)) {
+      Emit({.source = container, .member = "SelectionChanged"});
+    }
   }
 
   // Report focus last, after the focused object has been described.
@@ -787,8 +793,9 @@ void AccessibleView::Update(const FlutterSemanticsUpdate2& update) {
   if (old_focus == nullptr || !old_focus->is_focused()) {
     focused_id = -1;
   }
-  for (auto& [node, snapshot] : updated) {
-    if (node->is_focused() &&
+  for (auto& [id, snapshot] : updated) {
+    AccessibleNode* node = FindNode(id);
+    if (node != nullptr && node->is_focused() &&
         (focused_id == -1 || !snapshot.has_value() ||
          !snapshot->states.Contains(AtspiState::kFocused))) {
       focused_id = node->id();
