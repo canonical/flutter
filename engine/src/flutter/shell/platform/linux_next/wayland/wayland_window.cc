@@ -9,6 +9,7 @@
 #include <cmath>
 
 #include "flutter/fml/logging.h"
+#include "flutter/shell/platform/linux_next/utf8.h"
 #include "flutter/shell/platform/linux_next/wayland/drm_timeline.h"
 
 namespace flutter {
@@ -21,6 +22,14 @@ void SetBufferTransform(wl_surface* surface, const RenderBuffer* buffer) {
   wl_surface_set_buffer_transform(
       surface, buffer->top_row_first() ? WL_OUTPUT_TRANSFORM_NORMAL
                                        : WL_OUTPUT_TRANSFORM_FLIPPED_180);
+}
+
+// libwayland closes the connection if a message is larger than 4096 bytes, so
+// strings sent to the compositor are limited to a length that fits.
+constexpr size_t kMaxProtocolStringLength = 4000;
+
+std::string ProtocolString(std::string_view text) {
+  return std::string(TruncateUtf8(text, kMaxProtocolStringLength));
 }
 
 // The fractional scale protocol expresses scales in 120ths.
@@ -303,10 +312,11 @@ bool WaylandWindow::Initialize(DecorationRenderer* decoration_renderer,
     toplevel_ = xdg_surface_get_toplevel(xdg_surface_);
     xdg_toplevel_add_listener(toplevel_, &kToplevelListener, this);
     if (!title_.empty()) {
-      xdg_toplevel_set_title(toplevel_, title_.c_str());
+      xdg_toplevel_set_title(toplevel_, ProtocolString(title_).c_str());
     }
     if (!params.application_id.empty()) {
-      xdg_toplevel_set_app_id(toplevel_, params.application_id.c_str());
+      xdg_toplevel_set_app_id(toplevel_,
+                              ProtocolString(params.application_id).c_str());
     }
     if (parent_ != nullptr) {
       SetParent(parent_);
@@ -691,7 +701,7 @@ void WaylandWindow::SetTitle(const std::string& title) {
   if (toplevel_ == nullptr) {
     return;
   }
-  xdg_toplevel_set_title(toplevel_, title.c_str());
+  xdg_toplevel_set_title(toplevel_, ProtocolString(title).c_str());
   title_ = title;
   UpdateDecoration();
   delegate_->OnWindowTitleChanged();
@@ -781,7 +791,7 @@ void WaylandWindow::SetApplicationId(const std::string& application_id) {
   if (toplevel_ == nullptr) {
     return;
   }
-  xdg_toplevel_set_app_id(toplevel_, application_id.c_str());
+  xdg_toplevel_set_app_id(toplevel_, ProtocolString(application_id).c_str());
 }
 
 void WaylandWindow::Present(RenderBuffer* render_buffer,
