@@ -5,8 +5,8 @@ This compares five embedders:
 - **New**: `flutter_linux`, the next embedder in `shell/platform/linux_next`.
   C++, no toolkit. Wayland first, with X11 and DRM/KMS backends chosen at run
   time.
-- **Old**: `flutter_linux_gtk`, the GTK embedder on `master` at `56f0dcbb331`,
-  which is the base of this branch.
+- **Old**: `flutter_linux_gtk`, the GTK embedder on `master` at `8c50cf31bc0`
+  (2026-12-02), which is the base of this branch.
 - **Sony**: [sony/flutter-embedded-linux](https://github.com/sony/flutter-embedded-linux)
   at `1653fa6` (2025-05-09).
 - **ivi-homescreen**: [toyota-connected/ivi-homescreen](https://github.com/toyota-connected/ivi-homescreen)
@@ -14,25 +14,25 @@ This compares five embedders:
 - **flutter-pi**: [ardera/flutter-pi](https://github.com/ardera/flutter-pi)
   at `8b86c52` (2026-09-17).
 
-Only Old and New were benchmarked, and only on Wayland; the benchmarks predate
-the X11 and KMS backends. The three third-party embedders were analysed
-from their source, not run.
+Only Old and New were benchmarked, and only on Wayland. The three third-party
+embedders were analysed from their source, not run.
 
 ## Summary
 
-- **Performance.** The new embedder uses less of everything at the same frame
-  rate. Startup takes less than half the time. App CPU is 45–75% lower and app
-  GPU about 45–70% lower. Memory is 50 MiB less RSS, 20 MiB less PSS and 50–90
-  MiB less GPU memory. The compositor (gnome-shell) also uses about 40–45% less
-  CPU when animating.
+- **Performance.** At the same frame rate, the new embedder starts in less than
+  half the time and uses 45–80% less app GPU. It uses 50–57 MiB less RSS, 20–27
+  MiB less PSS and 55–90 MiB less GPU memory. Recent fixes to the GTK embedder
+  have narrowed the CPU gap: app CPU is the same on a light animation and 20%
+  lower on a heavy one. The compositor (gnome-shell) uses about the same CPU
+  for both, but 10–30% more GPU for the new embedder.
 - **Background rendering.** When the window can't be seen, the new embedder stops
   drawing. The old one keeps rendering at 60 fps; see the note under Benchmarks.
 - **Dependencies.** The new embedder links 22 shared libraries (including the
   XCB ones for X11), compared with 68 for GTK. libxkbcommon-x11, libinput and
   libudev are only loaded when the X11 or KMS backend needs them, and libvulkan
-  only when the Vulkan renderer is chosen. The engine
-  library is a similar size; the new one was 0.2 MB larger before the X11 and
-  KMS backends, because it includes AT-SPI/D-Bus and title text layout.
+  only when the Vulkan renderer is chosen. The engine library is a similar
+  size; the new one is 0.5 MB larger, because it includes AT-SPI/D-Bus, title
+  text layout and three backends.
 - **Backends.** One binary picks Wayland, X11 or DRM/KMS at run time
   (`FLUTTER_LINUX_BACKEND`, otherwise Wayland if `WAYLAND_DISPLAY` is set, then
   X11 if `DISPLAY` is set, then KMS). The backends share the engine, input,
@@ -77,11 +77,11 @@ from their source, not run.
 | | Old (GTK) | New | Sony | ivi-homescreen | flutter-pi |
 |---|---:|---:|---:|---:|---:|
 | Language | C (GObject) | C++ | C++ | C++ | C |
-| Lines, all | 52,468 | 42,449 | ~24.0k (incl. ~8.8k copied from Flutter) | ~146k (93k `shell/` + 22k `shared/` + 31k tests) | ~39k |
-| Lines, excluding tests | 27,645 | 36,781; Wayland 7.5k, X11 3.8k, KMS 3.4k | 15,212 embedder + ~8.8k copied | ~115k; backends 48k, bundled plugins 12k, Wayland 5k | ~39k; core 27k, plugins 9k, util 3k |
+| Lines, all | 53,772 | 42,449 | ~24.0k (incl. ~8.8k copied from Flutter) | ~146k (93k `shell/` + 22k `shared/` + 31k tests) | ~39k |
+| Lines, excluding tests | 28,110 | 36,781; Wayland 7.5k, X11 3.8k, KMS 3.4k | 15,212 embedder + ~8.8k copied | ~115k; backends 48k, bundled plugins 12k, Wayland 5k | ~39k; core 27k, plugins 9k, util 3k |
 | Shared code also used | `common` (input, switches) | `common` C++ client wrapper, input, json (~3k lines, shared with Windows) | copies of `common` and the client wrapper | own C plugin ABI with C++ wrappers | none |
 | Object code (profile, `size`) | ~312 KB | ~495 KB (before X11 and KMS) | n/a | n/a | n/a |
-| `libflutter_linux*.so` (profile, stripped) | 18.30 MB | 18.48 MB (before X11 and KMS) | uses a separately built `libflutter_engine.so` | uses `libflutter_engine.so` | uses `libflutter_engine.so` |
+| `libflutter_linux*.so` (profile, stripped) | 18.27 MB | 18.81 MB | uses a separately built `libflutter_engine.so` | uses `libflutter_engine.so` | uses `libflutter_engine.so` |
 | Shared libraries loaded by the embedder | 68 (GTK, GLib, Pango, Cairo, ATK, X11…) | 22 linked (wayland-client, xcb and its extensions, xkbcommon, EGL, GLES, gbm, drm, libc…); xkbcommon-x11, libinput, libudev and libvulkan loaded on demand | EGL, GLES, xkbcommon, plus wayland-client/cursor/egl, or X11, or drm/gbm/libinput/udev/systemd | wayland, EGL/GLES, Vulkan, drm/gbm, libinput/udev/libseat, xkbcommon, AccessKit (optional), pugixml, fmt, toml++ | drm, gbm, libinput, udev, systemd, xkbcommon; EGL/GLES, Vulkan, GStreamer optional |
 | App template, lines | 403 (`main.cc` plus a GTK `MyApplication` class) | 294 (a single `main.cc`) | provided by the `flutter-elinux` tool | none; app bundles plus `config.toml` | provided by `flutterpi_tool` |
 
@@ -146,38 +146,45 @@ The CPU and GPU figures were taken for both the app and gnome-shell.
 
 **Runs**
 
-- The table shows medians of 3–4 interleaved runs.
-- A run taken while the screen was off has been excluded.
+- The table shows medians of 4 interleaved runs, taken on 2026-12-02.
 - gnome-shell figures include other desktop activity, so they are noisy (±3–5%).
+  Other apps were open and using some CPU during these runs.
 
 ### Results
 
 | Scenario | Metric | Old (GTK) | New | Change |
 |---|---|---:|---:|---:|
-| all | Startup to first frame (ms) | 170–220 | 87–100 | **−50–60%** |
+| all | Startup to first frame (ms) | 199–209 | 86–102 | **−50–60%** |
 | idle | App CPU / GPU % | 0.0 / 0.0 | 0.0 / 0.0 | – |
-| idle | RSS / PSS (MiB) | 187 / 95 | 137 / 77 | −50 / −18 |
+| idle | RSS / PSS (MiB) | 185 / 110 | 135 / 90 | −50 / −20 |
 | idle | GPU memory (MiB) | 208 | 120 | −88 |
 | idle | Threads | 40 | 30 | −10 |
-| light | FPS | 60.1 | 60.1 | – |
-| light | App CPU % | 22.8 | 5.4 | **−76%** |
-| light | App GPU % | 6.1 | 1.7 | **−72%** |
-| light | gnome-shell CPU % / GPU % | 20.0 / 13.3 | 11.8 / 17.2 | −41% / +29% |
-| light | Raster avg / p99 (ms) | 0.8 / 1.2 | 0.5 / 1.4 | −38% / +17% |
-| light | RSS / PSS (MiB) | 195 / 103 | 145 / 86 | −50 / −17 |
-| light | GPU memory (MiB) | 208 | 156 | −52 |
-| heavy | FPS | 60.2 | 60.0 | – |
-| heavy | App CPU % | 74.8 | 42.0 | **−44%** |
-| heavy | App GPU % | 12.0 | 6.7 | **−44%** |
-| heavy | gnome-shell CPU % / GPU % | 20.2 / 12.7 | 10.8 / 13.4 | −47% / ~ |
-| heavy | Build avg (ms) | 4.4 | 3.8 | −14% |
-| heavy | Raster avg / p99 (ms) | 3.1 / 4.2 | 2.2 / 3.1 | −29% / −26% |
-| heavy | RSS / PSS (MiB) | 212 / 120 | 158 / 98 | −54 / −22 |
-| heavy | GPU memory (MiB) | 225 | 156 | −69 |
+| light | FPS | 60.0 | 60.0 | – |
+| light | App CPU % | 8.8 | 8.4 | ~ |
+| light | App GPU % | 7.7 | 1.4 | **−82%** |
+| light | gnome-shell CPU % / GPU % | 10.2 / 16.4 | 13.0 / 18.4 | +27% / +12% |
+| light | Raster avg / p99 (ms) | 0.8 / 2.8 | 0.7 / 1.7 | −13% / −39% |
+| light | RSS / PSS (MiB) | 194 / 119 | 142 / 97 | −52 / −22 |
+| light | GPU memory (MiB) | 208 | 139 | −69 |
+| heavy | FPS | 60.0 | 60.1 | – |
+| heavy | App CPU % | 52.8 | 42.0 | **−20%** |
+| heavy | App GPU % | 11.4 | 6.4 | **−44%** |
+| heavy | gnome-shell CPU % / GPU % | 9.2 / 12.9 | 9.4 / 16.6 | ~ / +29% |
+| heavy | Build avg (ms) | 3.7 | 3.5 | −5% |
+| heavy | Raster avg / p99 (ms) | 2.6 / 3.4 | 2.3 / 3.5 | −12% / ~ |
+| heavy | RSS / PSS (MiB) | 208 / 133 | 151 / 106 | −57 / −27 |
+| heavy | GPU memory (MiB) | 210 | 156 | −54 |
+
+An earlier run, with the GTK embedder at `56f0dcbb331`, measured its app CPU
+at 22.8% (light) and 74.8% (heavy), and gnome-shell CPU at about 20% for both.
+The improvement is probably mostly from
+[#196945](https://github.com/flutter/flutter/pull/196945), which stopped the
+raster thread holding a lock while presenting to the subsurface. The new
+embedder's figures are about the same as in that run.
 
 ### Why the new embedder is faster
 
-**App CPU and GPU**
+**App GPU and CPU**
 
 The old embedder on Wayland renders each frame twice:
 
@@ -194,22 +201,21 @@ compositor, with no copy:
 - `fifo-v1`;
 - `presentation-time`, which feeds a vsync predictor.
 
-**gnome-shell CPU**
+**gnome-shell**
 
 GTK commits a parent surface every frame as well as the subsurface. The new
-embedder commits a single surface. The decorations are subsurfaces that are only
-redrawn when they change.
+embedder commits a single surface, and the decorations are subsurfaces that are
+only redrawn when they change. Even so, gnome-shell now uses about the same CPU
+for both embedders.
 
-**gnome-shell GPU**
-
-The light scenario is slightly higher for the new embedder (+29%). This is within
-desktop noise across runs. It may also be that GNOME can't scan out a flipped
-(`FLIPPED_180`) buffer directly; that is worth checking with
-`MUTTER_DEBUG=kms`.
+gnome-shell uses more GPU for the new embedder: 12% more on the light scene
+and 29% more on the heavy one, in every run. One possible cause is that GNOME
+can't scan out a flipped (`FLIPPED_180`) buffer directly, so it has to
+composite it; that is worth checking with `MUTTER_DEBUG=kms`.
 
 **Background rendering**
 
-In the excluded screen-off run:
+In an earlier run, taken while the screen was off:
 
 - The old embedder kept rendering at 60 fps, using 55% CPU on the heavy scene.
   It has no `vsync_callback`, so it relies on the engine's timer-based fallback.
@@ -416,12 +422,16 @@ These are ordered by how much they affect apps:
 ./flutter/tools/gn --runtime-mode=profile --ccache --no-lto
 OUT=out/host_profile ./build.sh flutter/shell/platform/linux:linux \
   flutter/shell/platform/linux_next:linux_next gen_snapshot \
-  flutter_patched_sdk dart-sdk
+  flutter_patched_sdk dart_sdk flutter/shell/vmservice:vmservice_snapshot
 
 # App, with the GTK embedder and the next embedder
+flutter create --platforms=linux,linux_next --project-name bench bench
+cp /tmp/bench_src/main.dart bench/lib/main.dart
+cd bench
 flutter build linux --profile --local-engine=host_profile --local-engine-host=host_profile
 flutter build linux-next --profile --local-engine=host_profile --local-engine-host=host_profile
 
 # Measure (modes: idle, light, heavy)
 python3 /tmp/bench_src/harness.py build/linux/x64/profile/bundle/bench heavy 3
+python3 /tmp/bench_src/harness.py build/linux_next/x64/profile/bundle/bench heavy 3
 ```

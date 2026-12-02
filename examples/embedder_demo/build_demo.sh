@@ -25,7 +25,8 @@ main() {
   OUT=out/host_profile "$engine_src/build.sh" \
     flutter/shell/platform/linux:linux \
     flutter/shell/platform/linux_next:linux_next \
-    gen_snapshot flutter_patched_sdk dart-sdk
+    gen_snapshot flutter_patched_sdk dart_sdk \
+    flutter/shell/vmservice:vmservice_snapshot
 
   # Window size, so both versions match.
   local width height
