@@ -36,6 +36,7 @@ class X11Display : public NativeDisplay {
     kMotifWmHints,
     kNetActiveWindow,
     kNetWmName,
+    kNetWmOpaqueRegion,
     kNetWmPid,
     kNetWmPing,
     kNetWmState,

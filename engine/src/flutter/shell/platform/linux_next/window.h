@@ -230,6 +230,11 @@ class Window {
   virtual void SetTitle(const std::string& title) = 0;
   virtual void SetApplicationId(const std::string& application_id) = 0;
 
+  // Sets if the content may have transparent pixels that show what is behind
+  // the window. Otherwise the content of a top-level window is marked as
+  // opaque, so the compositor doesn't draw what is behind it.
+  virtual void SetTransparent(bool transparent) = 0;
+
   // Changes the content size of a top-level window when it is not
   // maximized, fullscreen or tiled.
   virtual void SetSize(int width, int height) = 0;

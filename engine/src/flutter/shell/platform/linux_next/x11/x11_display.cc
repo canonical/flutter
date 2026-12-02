@@ -38,6 +38,7 @@ constexpr const char* kAtomNames[] = {
     "_MOTIF_WM_HINTS",
     "_NET_ACTIVE_WINDOW",
     "_NET_WM_NAME",
+    "_NET_WM_OPAQUE_REGION",
     "_NET_WM_PID",
     "_NET_WM_PING",
     "_NET_WM_STATE",

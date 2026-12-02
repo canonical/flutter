@@ -763,6 +763,30 @@ void WaylandWindow::ApplyDecorationFrame(const DecorationFrame& frame) {
                                   frame.geometry.height);
 }
 
+void WaylandWindow::UpdateOpaqueRegion(int width, int height) {
+  int radius =
+      toplevel_ != nullptr && !transparent_
+          ? std::min(content_corner_radius_, std::min(width, height) / 2)
+          : -1;
+  if (radius == opaque_corner_radius_ &&
+      (radius < 0 || (width == opaque_width_ && height == opaque_height_))) {
+    return;
+  }
+  opaque_width_ = width;
+  opaque_height_ = height;
+  opaque_corner_radius_ = radius;
+
+  if (radius < 0) {
+    wl_surface_set_opaque_region(surface_, nullptr);
+    return;
+  }
+  wl_region* region = wl_compositor_create_region(display_->compositor());
+  wl_region_add(region, 0, 0, width, height - radius);
+  wl_region_add(region, radius, height - radius, width - 2 * radius, radius);
+  wl_surface_set_opaque_region(surface_, region);
+  wl_region_destroy(region);
+}
+
 void WaylandWindow::OnDecorationFrame(const DecorationFrame& frame) {
   std::lock_guard<std::mutex> lock(surface_mutex_);
   // If the content already matches, show the decorations now. Otherwise
@@ -792,6 +816,11 @@ void WaylandWindow::SetApplicationId(const std::string& application_id) {
     return;
   }
   xdg_toplevel_set_app_id(toplevel_, ProtocolString(application_id).c_str());
+}
+
+void WaylandWindow::SetTransparent(bool transparent) {
+  std::lock_guard<std::mutex> lock(surface_mutex_);
+  transparent_ = transparent;
 }
 
 void WaylandWindow::Present(RenderBuffer* render_buffer,
@@ -837,6 +866,8 @@ void WaylandWindow::Present(RenderBuffer* render_buffer,
         std::max(static_cast<int>(std::round(width / scale)), 1),
         std::max(static_cast<int>(std::round(height / scale)), 1));
   }
+  UpdateOpaqueRegion(static_cast<int>(std::round(width / scale_)),
+                     static_cast<int>(std::round(height / scale_)));
   SetBufferTransform(surface_, render_buffer);
   wl_surface_attach(surface_, buffer, 0, 0);
   wl_surface_damage_buffer(surface_, 0, 0, width, height);

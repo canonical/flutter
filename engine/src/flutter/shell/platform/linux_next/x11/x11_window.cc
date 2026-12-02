@@ -329,6 +329,7 @@ void X11Window::SetWmHints(const Params& params) {
   SetTitle(params.title);
   SetApplicationId(params.application_id);
   UpdateSizeHints();
+  UpdateOpaqueRegion();
 }
 
 void X11Window::UpdateSizeHints() {
@@ -666,6 +667,7 @@ void X11Window::HandleConfigure(xcb_configure_notify_event_t* event) {
   double scale = display_->scale();
   physical_width_ = event->width;
   physical_height_ = event->height;
+  UpdateOpaqueRegion();
   width_ = std::max(static_cast<int>(std::lround(event->width / scale)), 1);
   height_ = std::max(static_cast<int>(std::lround(event->height / scale)), 1);
   delegate_->OnWindowConfigure();
@@ -830,6 +832,28 @@ void X11Window::SetApplicationId(const std::string& application_id) {
   xcb_change_property(display_->connection(), XCB_PROP_MODE_REPLACE, window_,
                       XCB_ATOM_WM_CLASS, XCB_ATOM_STRING, 8, wm_class.size(),
                       wm_class.data());
+}
+
+void X11Window::SetTransparent(bool transparent) {
+  transparent_ = transparent;
+  UpdateOpaqueRegion();
+  display_->Flush();
+}
+
+void X11Window::UpdateOpaqueRegion() {
+  if (role_ != Role::kToplevel) {
+    return;
+  }
+  xcb_atom_t property = display_->atom(X11Display::Atom::kNetWmOpaqueRegion);
+  if (transparent_) {
+    xcb_delete_property(display_->connection(), window_, property);
+    return;
+  }
+  uint32_t region[] = {0, 0, static_cast<uint32_t>(physical_width_),
+                       static_cast<uint32_t>(physical_height_)};
+  xcb_change_property(display_->connection(), XCB_PROP_MODE_REPLACE, window_,
+                      property, XCB_ATOM_CARDINAL, 32, std::size(region),
+                      region);
   display_->Flush();
 }
 

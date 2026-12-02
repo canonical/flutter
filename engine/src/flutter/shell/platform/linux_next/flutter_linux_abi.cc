@@ -350,6 +350,11 @@ void flutter_linux_view_set_application_id(FlutterLinuxView* view,
   ToView(view)->window()->SetApplicationId(application_id);
 }
 
+void flutter_linux_view_set_transparent(FlutterLinuxView* view,
+                                        bool transparent) {
+  ToView(view)->window()->SetTransparent(transparent);
+}
+
 void flutter_linux_view_set_close_callback(
     FlutterLinuxView* view,
     FlutterLinuxViewCloseCallback callback,

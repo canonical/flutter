@@ -936,6 +936,13 @@ class FlutterDesktopView {
     flutter_linux_view_set_application_id(view_, application_id.c_str());
   }
 
+  // Sets if transparent pixels drawn by Flutter show what is behind the
+  // window. By default the window is opaque, which lets the compositor skip
+  // drawing what is behind it. This takes effect when the next frame is shown.
+  void set_transparent(bool transparent) {
+    flutter_linux_view_set_transparent(view_, transparent);
+  }
+
   // Sets a function to call when the user requests the window be closed. By
   // default, the application quits. The view may be destroyed from
   // |callback|. Pass an empty function to restore the default behavior.

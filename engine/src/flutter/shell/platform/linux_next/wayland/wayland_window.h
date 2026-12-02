@@ -85,6 +85,7 @@ class WaylandWindow : public Window,
                         InputMethodHandler* input_method_handler) override;
   void SetTitle(const std::string& title) override;
   void SetApplicationId(const std::string& application_id) override;
+  void SetTransparent(bool transparent) override;
   void SetSize(int width, int height) override;
   void ResizeToContent(int width, int height) override;
   void SetSizeLimits(const SizeLimits& limits) override;
@@ -173,6 +174,12 @@ class WaylandWindow : public Window,
   // Applies |frame| and sets the window geometry. The changes are shown on
   // the next commit of the surface. Called with |surface_mutex_| held.
   void ApplyDecorationFrame(const DecorationFrame& frame);
+
+  // Marks the content of a top-level window as opaque, apart from its rounded
+  // corners, unless it is transparent, so the compositor doesn't draw what is
+  // behind it. |width| and |height| are the content size in logical pixels.
+  // Called with |surface_mutex_| held.
+  void UpdateOpaqueRegion(int width, int height);
 
   // |WaylandDisplay::OutputObserver|
   void OnOutputsChanged() override;
@@ -304,6 +311,15 @@ class WaylandWindow : public Window,
 
   // The corner radius of the decorations shown, in logical pixels.
   int content_corner_radius_ = 0;
+
+  // True if the content may have transparent pixels.
+  bool transparent_ = false;
+
+  // The content size and corner radius, in logical pixels, of the opaque region
+  // last set on |surface_|. The radius is -1 if no region is set.
+  int opaque_width_ = 0;
+  int opaque_height_ = 0;
+  int opaque_corner_radius_ = -1;
 
   // The size of the last content buffer presented, in physical pixels.
   int presented_width_ = 0;

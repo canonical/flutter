@@ -93,6 +93,7 @@ class X11Window : public Window {
                         InputMethodHandler* input_method_handler) override;
   void SetTitle(const std::string& title) override;
   void SetApplicationId(const std::string& application_id) override;
+  void SetTransparent(bool transparent) override;
   void SetSize(int width, int height) override;
   void ResizeToContent(int width, int height) override;
   void SetSizeLimits(const SizeLimits& limits) override;
@@ -122,6 +123,10 @@ class X11Window : public Window {
 
   // Sets the limits on the size the user can resize the window to.
   void UpdateSizeHints();
+
+  // Marks the content of a top-level window as opaque unless it is
+  // transparent, so the compositing manager doesn't draw what is behind it.
+  void UpdateOpaqueRegion();
 
   // Asks the window manager to add or remove _NET_WM_STATE |state1| (and
   // |state2| if not XCB_NONE).
@@ -198,6 +203,7 @@ class X11Window : public Window {
   bool decorated_ = true;
   bool modal_ = false;
   bool resizable_ = true;
+  bool transparent_ = false;
   bool accepts_input_ = true;
   std::string title_;
   SizeLimits limits_;

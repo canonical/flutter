@@ -180,6 +180,9 @@ FLUTTER_EXPORT void flutter_linux_view_set_application_id(
     FlutterLinuxView* view,
     const char* application_id);
 
+FLUTTER_EXPORT void flutter_linux_view_set_transparent(FlutterLinuxView* view,
+                                                       bool transparent);
+
 // Sets |callback| to be called when the user requests the view be closed,
 // replacing the default behavior of quitting the application. Pass NULL to
 // restore the default behavior.

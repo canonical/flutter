@@ -72,6 +72,7 @@ class KmsWindow : public Window {
                         InputMethodHandler* input_method_handler) override;
   void SetTitle(const std::string& title) override { title_ = title; }
   void SetApplicationId(const std::string& application_id) override {}
+  void SetTransparent(bool transparent) override {}
   void SetSize(int width, int height) override {}
   void ResizeToContent(int width, int height) override {}
   void SetSizeLimits(const SizeLimits& limits) override {}
