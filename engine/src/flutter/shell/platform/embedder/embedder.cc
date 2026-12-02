@@ -106,9 +106,13 @@ extern const intptr_t kPlatformStrongDillSize;
 #include "third_party/skia/include/gpu/ganesh/vk/GrVkTypes.h"
 #ifdef IMPELLER_SUPPORTS_RENDERING
 #include "flutter/shell/platform/embedder/embedder_render_target_impeller.h"  // nogncheck
-#include "impeller/renderer/backend/vulkan/formats_vk.h"          // nogncheck
-#include "impeller/renderer/backend/vulkan/texture_vk.h"          // nogncheck
+#include "impeller/core/texture.h"                                  // nogncheck
+#include "impeller/renderer/backend/vulkan/context_vk.h"            // nogncheck
+#include "impeller/renderer/backend/vulkan/formats_vk.h"            // nogncheck
+#include "impeller/renderer/backend/vulkan/swapchain/surface_vk.h"  // nogncheck
+#include "impeller/renderer/backend/vulkan/swapchain/swapchain_transients_vk.h"  // nogncheck
 #include "impeller/renderer/backend/vulkan/texture_wrapper_vk.h"  // nogncheck
+#include "impeller/renderer/context.h"                            // nogncheck
 #include "impeller/renderer/render_target.h"                      // nogncheck
 #endif  // IMPELLER_SUPPORTS_RENDERING
 #endif  // SHELL_ENABLE_VULKAN
@@ -1249,6 +1253,94 @@ MakeRenderTargetFromBackingStoreImpeller(
 static std::unique_ptr<flutter::EmbedderRenderTarget>
 MakeRenderTargetFromBackingStoreImpeller(
     FlutterBackingStore backing_store,
+    fml::ScopedCleanupClosure on_release,
+    const std::shared_ptr<impeller::AiksContext>& aiks_context,
+    const FlutterBackingStoreConfig& config,
+    const FlutterVulkanBackingStore* vulkan) {
+  FML_DCHECK(vulkan != nullptr);
+  fml::ScopedCleanupClosure vulkan_destruct(
+      [callback = vulkan->destruction_callback,
+       user_data = vulkan->user_data]() {
+        if (callback) {
+          callback(user_data);
+        }
+      });
+
+#if defined(SHELL_ENABLE_VULKAN) && defined(IMPELLER_SUPPORTS_RENDERING)
+  if (!aiks_context || !aiks_context->GetContext()) {
+    FML_LOG(ERROR) << "No Impeller context to build a render target with.";
+    return nullptr;
+  }
+
+  if (!vulkan->image || !vulkan->image->image) {
+    FML_LOG(ERROR) << "Embedder supplied null Vulkan image.";
+    return nullptr;
+  }
+
+  // Read directly without struct_size validation to maintain backwards
+  // compatibility with embedders which leave FlutterVulkanImage::struct_size
+  // unpopulated.
+  const auto vk_format =
+      static_cast<impeller::vk::Format>(vulkan->image->format);
+  const auto format = impeller::VkFormatToImpellerFormat(vk_format);
+  if (!format.has_value()) {
+    FML_LOG(ERROR) << "Embedder supplied Vulkan image with an unsupported "
+                      "pixel format: "
+                   << impeller::vk::to_string(vk_format);
+    return nullptr;
+  }
+
+  const auto size = impeller::ISize(config.size.width, config.size.height);
+
+  impeller::TextureDescriptor desc;
+  desc.format = format.value();
+  desc.size = size;
+  desc.storage_mode = impeller::StorageMode::kDevicePrivate;
+  desc.mip_count = 1u;
+  desc.compression_type = impeller::CompressionType::kLossless;
+  desc.usage = impeller::TextureUsage::kRenderTarget;
+
+  auto& vk_context = impeller::ContextVK::Cast(*aiks_context->GetContext());
+  vk_context.SetOffscreenFormat(format.value());
+
+  auto texture_source = impeller::WrapTextureSourceVK(
+      vk_context, desc,
+      impeller::vk::Image(reinterpret_cast<VkImage>(vulkan->image->image)),
+      vulkan_destruct.Release());
+  if (!texture_source) {
+    FML_LOG(ERROR) << "Could not wrap embedder supplied Vulkan image.";
+    return nullptr;
+  }
+
+  // TODO(https://github.com/flutter/flutter/issues/194239): Cache swapchain
+  // transients in ContextVK instead of allocating per backing store.
+  auto transients = std::make_shared<impeller::SwapchainTransientsVK>(
+      aiks_context->GetContext(), desc, /*enable_msaa=*/true);
+
+  // TODO(https://github.com/flutter/flutter/issues/194238): Extract an
+  // offscreen render-target helper with configurable presentation layouts.
+  auto surface = impeller::SurfaceVK::WrapSwapchainImage(
+      transients, texture_source, []() -> bool { return true; });
+  if (!surface) {
+    FML_LOG(ERROR) << "Could not wrap embedder supplied Vulkan image as a "
+                      "surface.";
+    return nullptr;
+  }
+
+  auto render_target =
+      std::make_unique<impeller::RenderTarget>(surface->GetRenderTarget());
+
+  return std::make_unique<flutter::EmbedderRenderTargetImpeller>(
+      backing_store, aiks_context, std::move(render_target),
+      on_release.Release(), /*framebuffer_destruction_callback=*/nullptr);
+#else
+  return nullptr;
+#endif
+}
+
+static std::unique_ptr<flutter::EmbedderRenderTarget>
+MakeRenderTargetFromBackingStoreImpeller(
+    FlutterBackingStore backing_store,
     const fml::closure& on_release,
     const std::shared_ptr<impeller::AiksContext>& aiks_context,
     const FlutterBackingStoreConfig& config,
@@ -1272,8 +1364,15 @@ MakeRenderTargetFromBackingStoreImpeller(
       resolve_tex_desc, metal->texture.texture,
       [callback = metal->texture.destruction_callback,
        user_data = metal->texture.user_data]() { callback(user_data); });
-  if (!resolve_tex) {
-    FML_LOG(ERROR) << "Could not wrap embedder supplied Metal render texture.";
+  if (!resolve_tex || !resolve_tex->IsValid()) {
+    // A wrapped texture is invalid when the embedder's texture disagrees with
+    // the requested backing store size. Rendering into it would leave the
+    // render target without a color attachment and crash the raster thread
+    // (https://github.com/flutter/flutter/issues/185394); skip the layer.
+    FML_LOG(ERROR) << "Could not wrap embedder supplied Metal render texture "
+                      "(requested "
+                   << size.width << "x" << size.height
+                   << ", texture is invalid or has a different size).";
     return nullptr;
   }
 
@@ -1293,7 +1392,7 @@ MakeRenderTargetFromBackingStoreImpeller(
   auto msaa_tex =
       aiks_context->GetContext()->GetResourceAllocator()->CreateTexture(
           msaa_tex_desc);
-  if (!msaa_tex) {
+  if (!msaa_tex || !msaa_tex->IsValid()) {
     FML_LOG(ERROR) << "Could not allocate MSAA color texture.";
     return nullptr;
   }
@@ -1313,76 +1412,6 @@ MakeRenderTargetFromBackingStoreImpeller(
       backing_store, aiks_context,
       std::make_unique<impeller::RenderTarget>(std::move(render_target_desc)),
       on_release, fml::closure());
-#else
-  return nullptr;
-#endif
-}
-
-static std::unique_ptr<flutter::EmbedderRenderTarget>
-MakeRenderTargetFromBackingStoreImpeller(
-    FlutterBackingStore backing_store,
-    const fml::closure& on_release,
-    const std::shared_ptr<impeller::AiksContext>& aiks_context,
-    const FlutterBackingStoreConfig& config,
-    const FlutterVulkanBackingStore* vulkan) {
-#if defined(SHELL_ENABLE_VULKAN) && defined(IMPELLER_SUPPORTS_RENDERING)
-  if (!vulkan->image || !vulkan->image->image) {
-    FML_LOG(ERROR) << "Embedder supplied null Vulkan image.";
-    return nullptr;
-  }
-
-  auto format = impeller::VkFormatToImpellerFormat(
-      static_cast<impeller::vk::Format>(vulkan->image->format));
-  if (!format.has_value()) {
-    FML_LOG(ERROR) << "Unsupported Vulkan image format "
-                   << vulkan->image->format;
-    return nullptr;
-  }
-
-  const auto& context = aiks_context->GetContext();
-
-  impeller::TextureDescriptor color0_desc;
-  color0_desc.type = impeller::TextureType::kTexture2D;
-  color0_desc.sample_count = impeller::SampleCount::kCount1;
-  color0_desc.storage_mode = impeller::StorageMode::kDevicePrivate;
-  color0_desc.format = format.value();
-  color0_desc.size = impeller::ISize(config.size.width, config.size.height);
-  color0_desc.usage = impeller::TextureUsage::kRenderTarget |
-                      impeller::TextureUsage::kShaderRead;
-
-  auto source = impeller::WrapTextureSourceVK(
-      context, color0_desc,
-      impeller::vk::Image(reinterpret_cast<VkImage>(vulkan->image->image)));
-  if (!source) {
-    FML_LOG(ERROR) << "Could not wrap embedder supplied Vulkan image.";
-    return nullptr;
-  }
-
-  context->UpdateOffscreenLayerPixelFormat(color0_desc.format);
-
-  std::shared_ptr<impeller::Texture> color0_tex =
-      std::make_shared<impeller::TextureVK>(context, std::move(source));
-  color0_tex->SetLabel("ImpellerBackingStore");
-
-  impeller::ColorAttachment color0;
-  color0.texture = color0_tex;
-  color0.clear_color = impeller::Color::DarkSlateGray();
-  color0.load_action = impeller::LoadAction::kClear;
-  color0.store_action = impeller::StoreAction::kStore;
-
-  impeller::RenderTarget render_target_desc;
-  render_target_desc.SetColorAttachment(color0, 0u);
-
-  fml::closure image_destruct;
-  if (vulkan->destruction_callback) {
-    image_destruct = [callback = vulkan->destruction_callback,
-                      user_data = vulkan->user_data]() { callback(user_data); };
-  }
-
-  return std::make_unique<flutter::EmbedderRenderTargetImpeller>(
-      backing_store, aiks_context,
-      std::make_unique<impeller::RenderTarget>(std::move(render_target_desc)),
-      on_release, image_destruct);
 #else
   return nullptr;
 #endif
@@ -1601,7 +1630,7 @@ CreateEmbedderRenderTarget(
     case kFlutterBackingStoreTypeVulkan: {
       if (enable_impeller) {
         render_target = MakeRenderTargetFromBackingStoreImpeller(
-            backing_store, collect_callback.Release(), aiks_context, config,
+            backing_store, std::move(collect_callback), aiks_context, config,
             &backing_store.vulkan);
         break;
       } else {
