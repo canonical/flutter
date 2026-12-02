@@ -20,11 +20,11 @@ embedders were analysed from their source, not run.
 ## Summary
 
 - **Performance.** At the same frame rate, the new embedder starts in less than
-  half the time and uses 45–80% less app GPU. It uses 50–57 MiB less RSS, 20–27
+  half the time and uses 40–80% less app GPU. It uses 50–58 MiB less RSS, 17–25
   MiB less PSS and 55–90 MiB less GPU memory. Recent fixes to the GTK embedder
-  have narrowed the CPU gap: app CPU is the same on a light animation and 20%
-  lower on a heavy one. The compositor (gnome-shell) uses about the same CPU
-  for both, but 10–30% more GPU for the new embedder.
+  have narrowed the CPU gap: app CPU is about the same on a light animation and
+  18% lower on a heavy one. The compositor (gnome-shell) uses about the same CPU
+  and GPU for both.
 - **Background rendering.** When the window can't be seen, the new embedder stops
   drawing. The old one keeps rendering at 60 fps; see the note under Benchmarks.
 - **Dependencies.** The new embedder links 22 shared libraries (including the
@@ -146,34 +146,43 @@ The CPU and GPU figures were taken for both the app and gnome-shell.
 
 **Runs**
 
-- The table shows medians of 4 interleaved runs, taken on 2026-12-02.
-- gnome-shell figures include other desktop activity, so they are noisy (±3–5%).
-  Other apps were open and using some CPU during these runs.
+- The table shows medians of 4 interleaved runs, taken on 2026-12-03, with the
+  screen kept on by `gnome-session-inhibit --inhibit idle`.
+- gnome-shell figures include other desktop activity, so they are noisy. Other
+  apps were open during these runs; gnome-shell used about 13.5% CPU even with
+  the idle app, and its CPU varied by up to ±3% between runs of the same
+  scenario.
 
 ### Results
 
 | Scenario | Metric | Old (GTK) | New | Change |
 |---|---|---:|---:|---:|
-| all | Startup to first frame (ms) | 199–209 | 86–102 | **−50–60%** |
+| all | Startup to first frame (ms) | 204–208 | 87–101 | **−50–60%** |
 | idle | App CPU / GPU % | 0.0 / 0.0 | 0.0 / 0.0 | – |
-| idle | RSS / PSS (MiB) | 185 / 110 | 135 / 90 | −50 / −20 |
+| idle | gnome-shell CPU % / GPU % | 13.5 / 4.6 | 14.1 / 4.7 | ~ / ~ |
+| idle | RSS / PSS (MiB) | 186 / 97 | 136 / 80 | −50 / −17 |
 | idle | GPU memory (MiB) | 208 | 120 | −88 |
 | idle | Threads | 40 | 30 | −10 |
-| light | FPS | 60.0 | 60.0 | – |
-| light | App CPU % | 8.8 | 8.4 | ~ |
-| light | App GPU % | 7.7 | 1.4 | **−82%** |
-| light | gnome-shell CPU % / GPU % | 10.2 / 16.4 | 13.0 / 18.4 | +27% / +12% |
-| light | Raster avg / p99 (ms) | 0.8 / 2.8 | 0.7 / 1.7 | −13% / −39% |
-| light | RSS / PSS (MiB) | 194 / 119 | 142 / 97 | −52 / −22 |
+| light | FPS | 60.0 | 59.7 | – |
+| light | App CPU % | 8.2 | 7.7 | −6% |
+| light | App GPU % | 8.4 | 1.9 | **−77%** |
+| light | gnome-shell CPU % / GPU % | 10.0 / 15.5 | 13.1 / 15.1 | ~ (noisy) / ~ |
+| light | Raster avg / p99 (ms) | 0.7 / 2.8 | 0.6 / 1.9 | −14% / −32% |
+| light | RSS / PSS (MiB) | 193 / 105 | 142 / 87 | −51 / −18 |
 | light | GPU memory (MiB) | 208 | 139 | −69 |
-| heavy | FPS | 60.0 | 60.1 | – |
-| heavy | App CPU % | 52.8 | 42.0 | **−20%** |
-| heavy | App GPU % | 11.4 | 6.4 | **−44%** |
-| heavy | gnome-shell CPU % / GPU % | 9.2 / 12.9 | 9.4 / 16.6 | ~ / +29% |
-| heavy | Build avg (ms) | 3.7 | 3.5 | −5% |
-| heavy | Raster avg / p99 (ms) | 2.6 / 3.4 | 2.3 / 3.5 | −12% / ~ |
-| heavy | RSS / PSS (MiB) | 208 / 133 | 151 / 106 | −57 / −27 |
+| heavy | FPS | 60.2 | 59.8 | – |
+| heavy | App CPU % | 50.6 | 41.4 | **−18%** |
+| heavy | App GPU % | 11.5 | 6.7 | **−42%** |
+| heavy | gnome-shell CPU % / GPU % | 9.1 / 12.2 | 10.1 / 12.9 | ~ / ~ |
+| heavy | Build avg (ms) | 3.5 | 3.7 | ~ |
+| heavy | Raster avg / p99 (ms) | 2.5 / 3.4 | 2.2 / 3.2 | −12% / −6% |
+| heavy | RSS / PSS (MiB) | 210 / 121 | 151 / 96 | −58 / −25 |
 | heavy | GPU memory (MiB) | 210 | 156 | −54 |
+
+gnome-shell CPU on the light scene was 11.4–15.8% for the new embedder and
+9.4–10.2% for the old one in this run. In an earlier run on a quieter desktop
+it was the other way round (8.4% new, 9.9% old), and per-thread sampling found
+no consistent difference, so this is treated as noise.
 
 An earlier run, with the GTK embedder at `56f0dcbb331`, measured its app CPU
 at 22.8% (light) and 74.8% (heavy), and gnome-shell CPU at about 20% for both.
@@ -205,13 +214,18 @@ compositor, with no copy:
 
 GTK commits a parent surface every frame as well as the subsurface. The new
 embedder commits a single surface, and the decorations are subsurfaces that are
-only redrawn when they change. Even so, gnome-shell now uses about the same CPU
+only redrawn when they change. Even so, gnome-shell uses about the same CPU
 for both embedders.
 
-gnome-shell uses more GPU for the new embedder: 12% more on the light scene
-and 29% more on the heavy one, in every run. One possible cause is that GNOME
-can't scan out a flipped (`FLIPPED_180`) buffer directly, so it has to
-composite it; that is worth checking with `MUTTER_DEBUG=kms`.
+The new embedder used to cost gnome-shell 12–29% more GPU. Its buffers have an
+alpha channel and it didn't set an opaque region, so Mutter blended the window
+over whatever was behind it. GTK sets one. The new embedder now marks the
+window content as opaque (`set_opaque_region` on Wayland,
+`_NET_WM_OPAQUE_REGION` on X11), leaving out the rounded corners of client-side
+decorations, and gnome-shell GPU is now the same for both. Apps that want a
+transparent window opt out with `FlutterDesktopView::set_transparent(true)`.
+Turning off fifo, explicit sync or presentation feedback made no measurable
+difference to gnome-shell.
 
 **Background rendering**
 
