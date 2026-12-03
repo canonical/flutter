@@ -226,7 +226,8 @@ void FlutterLinuxEngine::RemoveView(FlutterLinuxView* view) {
 
 void FlutterLinuxEngine::RemoveViewFromEngine(FlutterLinuxView* view) {
   // The implicit view can't be removed from the engine, so it's "removed" by
-  // making it empty.
+  // making it empty. The engine doesn't render empty views, so this stops
+  // frames for it being rendered into buffers that are never shown.
   if (view->view_id() == kImplicitViewId) {
     FlutterWindowMetricsEvent metrics = view->GetWindowMetrics();
     metrics.width = 0;
