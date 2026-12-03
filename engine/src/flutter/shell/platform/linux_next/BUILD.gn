@@ -16,32 +16,66 @@ group("linux_next") {
   ]
 }
 
+# Stops the EGL headers including Xlib, which defines macros that conflict
+# with other code.
+config("no_x11") {
+  defines = [ "EGL_NO_X11" ]
+}
+
 _public_headers = [
   "public/flutter_linux.h",
   "public/flutter_linux_abi.h",
+  "public/flutter_linux_result.h",
 ]
 
 source_set("flutter_linux_sources") {
   public = _public_headers + [ "event_loop.h" ]
 
   sources = [
+    "compositor.cc",
+    "compositor.h",
+    "egl_manager.cc",
+    "egl_manager.h",
     "event_loop.cc",
     "flutter_linux_abi.cc",
     "flutter_linux_application.cc",
     "flutter_linux_application.h",
     "flutter_linux_engine.cc",
     "flutter_linux_engine.h",
+    "flutter_linux_view.cc",
+    "flutter_linux_view.h",
+    "gpu_device.cc",
+    "gpu_device.h",
+    "render_buffer.cc",
+    "render_buffer.h",
+    "wayland/shm_buffer.cc",
+    "wayland/shm_buffer.h",
+    "wayland/wayland_display.cc",
+    "wayland/wayland_display.h",
+    "wayland/wayland_window.cc",
+    "wayland/wayland_window.h",
+    "window.h",
   ]
 
-  configs +=
-      [ "//flutter/shell/platform/common:desktop_library_implementation" ]
+  configs += [
+    "//flutter/shell/platform/common:desktop_library_implementation",
+    "//flutter/shell/platform/linux_next/config:egl",
+    "//flutter/shell/platform/linux_next/config:gbm",
+    "//flutter/shell/platform/linux_next/config:glesv2",
+    "//flutter/shell/platform/linux_next/config:libdrm",
+  ]
 
-  public_configs =
-      [ "//flutter/shell/platform/common:relative_flutter_library_headers" ]
+  public_configs = [
+    ":no_x11",
+    "//flutter/shell/platform/common:relative_flutter_library_headers",
+  ]
 
   defines = [ "FLUTTER_ENGINE_NO_PROTOTYPES" ]
 
-  public_deps = [ "//flutter/shell/platform/common:common_cpp_library_headers" ]
+  public_deps = [
+    "//flutter/shell/platform/common:common_cpp_library_headers",
+    "//flutter/shell/platform/linux_next/third_party/wayland_protocols",
+  ]
 
   deps = [
     "//flutter/fml",
