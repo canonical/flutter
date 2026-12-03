@@ -17,8 +17,8 @@ typedef enum {
   kFlutterLinuxResultUnsupportedDisplay,
   // No GPU is available to render with OpenGL ES.
   kFlutterLinuxResultNoGpu,
-  // The function can't be called in the current state, such as creating the
-  // implicit view after the engine has started running.
+  // The function can't be called in the current state, such as running an
+  // engine that is already running.
   kFlutterLinuxResultInvalidState,
   // Any other failure.
   kFlutterLinuxResultFailed,

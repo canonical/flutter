@@ -94,47 +94,25 @@ TEST(FlutterLinuxTest, CreateViews) {
       FlutterDesktopEngine::create(application, {});
   ASSERT_NE(engine, nullptr);
 
+  // IDs are assigned in order, starting with the implicit view.
+  FlutterDesktopResult result;
+  std::shared_ptr<FlutterDesktopView> view0 =
+      FlutterDesktopView::create(engine, 100, 100, &result);
+  ASSERT_NE(view0, nullptr);
+  EXPECT_EQ(result, FlutterDesktopResult::kSuccess);
+  EXPECT_EQ(view0->id(), 0);
+
   std::shared_ptr<FlutterDesktopView> view1 =
       FlutterDesktopView::create(engine, 100, 100);
   ASSERT_NE(view1, nullptr);
   EXPECT_EQ(view1->id(), 1);
 
-  std::shared_ptr<FlutterDesktopView> implicit_view =
-      FlutterDesktopView::create_implicit(engine, 100, 100);
-  ASSERT_NE(implicit_view, nullptr);
-  EXPECT_EQ(implicit_view->id(), 0);
-
+  // IDs aren't reused.
+  view0.reset();
   std::shared_ptr<FlutterDesktopView> view2 =
       FlutterDesktopView::create(engine, 100, 100);
   ASSERT_NE(view2, nullptr);
   EXPECT_EQ(view2->id(), 2);
-}
-
-TEST(FlutterLinuxTest, CreateImplicitViewOnlyOnce) {
-  std::shared_ptr<FlutterDesktopApplication> application =
-      FlutterDesktopApplication::create();
-  if (application == nullptr) {
-    GTEST_SKIP() << "No display server available";
-  }
-
-  std::shared_ptr<FlutterDesktopEngine> engine =
-      FlutterDesktopEngine::create(application, {});
-  ASSERT_NE(engine, nullptr);
-
-  FlutterDesktopResult result;
-  std::shared_ptr<FlutterDesktopView> view =
-      FlutterDesktopView::create_implicit(engine, 100, 100, &result);
-  ASSERT_NE(view, nullptr);
-  EXPECT_EQ(result, FlutterDesktopResult::kSuccess);
-  EXPECT_EQ(FlutterDesktopView::create_implicit(engine, 100, 100, &result),
-            nullptr);
-  EXPECT_EQ(result, FlutterDesktopResult::kInvalidState);
-
-  // It can't be recreated once removed.
-  view.reset();
-  EXPECT_EQ(FlutterDesktopView::create_implicit(engine, 100, 100, &result),
-            nullptr);
-  EXPECT_EQ(result, FlutterDesktopResult::kInvalidState);
 }
 
 }  // namespace testing

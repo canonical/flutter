@@ -67,16 +67,7 @@ flutter_linux_engine_run(FlutterLinuxEngine* engine);
 
 FLUTTER_EXPORT bool flutter_linux_engine_is_running(FlutterLinuxEngine* engine);
 
-// Creates the implicit view. Must be called before the engine runs, and only
-// once per engine. On success, sets |view| to the new view.
-FLUTTER_EXPORT FlutterLinuxResult
-flutter_linux_view_new_implicit(FlutterLinuxEngine* engine,
-                                int width,
-                                int height,
-                                FlutterLinuxView** view);
-
-// Creates a view other than the implicit view. On success, sets |view| to the
-// new view.
+// Creates a view. On success, sets |view| to the new view.
 FLUTTER_EXPORT FlutterLinuxResult
 flutter_linux_view_new(FlutterLinuxEngine* engine,
                        int width,

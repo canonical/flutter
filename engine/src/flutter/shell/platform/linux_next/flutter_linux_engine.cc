@@ -159,47 +159,17 @@ FlutterLinuxResult FlutterLinuxEngine::Run() {
   }
 
   for (const auto& [view_id, view] : views_) {
-    if (view_id == kImplicitViewId) {
-      view->SendWindowMetrics();
-    } else {
-      AddViewToEngine(view);
-    }
+    AddViewToEngine(view);
   }
 
   return kFlutterLinuxResultSuccess;
 }
 
-std::unique_ptr<FlutterLinuxView> FlutterLinuxEngine::CreateImplicitView(
-    int width,
-    int height,
-    FlutterLinuxResult* result) {
-  if (running()) {
-    FML_LOG(ERROR)
-        << "The implicit view must be created before the engine runs";
-    *result = kFlutterLinuxResultInvalidState;
-    return nullptr;
-  }
-  if (implicit_view_created_) {
-    FML_LOG(ERROR) << "The implicit view has already been created";
-    *result = kFlutterLinuxResultInvalidState;
-    return nullptr;
-  }
-  implicit_view_created_ = true;
-  return CreateView(kImplicitViewId, width, height, result);
-}
-
 std::unique_ptr<FlutterLinuxView> FlutterLinuxEngine::CreateView(
     int width,
     int height,
     FlutterLinuxResult* result) {
-  return CreateView(next_view_id_++, width, height, result);
-}
-
-std::unique_ptr<FlutterLinuxView> FlutterLinuxEngine::CreateView(
-    FlutterViewId view_id,
-    int width,
-    int height,
-    FlutterLinuxResult* result) {
+  FlutterViewId view_id = next_view_id_++;
   Window::Params params;
   params.width = width;
   params.height = height;
@@ -212,26 +182,24 @@ std::unique_ptr<FlutterLinuxView> FlutterLinuxEngine::CreateView(
     return nullptr;
   }
   *result = kFlutterLinuxResultSuccess;
-  return AddView(std::move(view));
-}
 
-std::unique_ptr<FlutterLinuxView> FlutterLinuxEngine::AddView(
-    std::unique_ptr<FlutterLinuxView> view) {
-  views_[view->view_id()] = view.get();
-  compositor_->AddView(view->view_id(), view.get());
-
+  views_[view_id] = view.get();
+  compositor_->AddView(view_id, view.get());
   if (running()) {
-    if (view->view_id() == kImplicitViewId) {
-      view->SendWindowMetrics();
-    } else {
-      AddViewToEngine(view.get());
-    }
+    AddViewToEngine(view.get());
   }
   return view;
 }
 
 void FlutterLinuxEngine::AddViewToEngine(FlutterLinuxView* view) {
   FlutterWindowMetricsEvent metrics = view->GetWindowMetrics();
+  // The implicit view always exists in the engine, so it's "added" by giving
+  // it a size.
+  if (view->view_id() == kImplicitViewId) {
+    SendWindowMetrics(metrics);
+    return;
+  }
+
   FlutterAddViewInfo info = {};
   info.struct_size = sizeof(FlutterAddViewInfo);
   info.view_id = view->view_id();
@@ -250,16 +218,30 @@ void FlutterLinuxEngine::RemoveView(FlutterLinuxView* view) {
   // Once removed from the compositor no frames are shown in the view, so
   // there is no need to wait for the engine to finish with it.
   compositor_->RemoveView(view->view_id());
-  if (running() && view->view_id() != kImplicitViewId) {
-    FlutterRemoveViewInfo info = {};
-    info.struct_size = sizeof(FlutterRemoveViewInfo);
-    info.view_id = view->view_id();
-    info.remove_view_callback = [](const FlutterRemoveViewResult* result) {};
-    if (embedder_api_.RemoveView(engine_, &info) != kSuccess) {
-      FML_LOG(ERROR) << "Failed to remove view " << view->view_id();
-    }
+  if (running()) {
+    RemoveViewFromEngine(view);
   }
   views_.erase(view->view_id());
+}
+
+void FlutterLinuxEngine::RemoveViewFromEngine(FlutterLinuxView* view) {
+  // The implicit view can't be removed from the engine, so it's "removed" by
+  // making it empty.
+  if (view->view_id() == kImplicitViewId) {
+    FlutterWindowMetricsEvent metrics = view->GetWindowMetrics();
+    metrics.width = 0;
+    metrics.height = 0;
+    SendWindowMetrics(metrics);
+    return;
+  }
+
+  FlutterRemoveViewInfo info = {};
+  info.struct_size = sizeof(FlutterRemoveViewInfo);
+  info.view_id = view->view_id();
+  info.remove_view_callback = [](const FlutterRemoveViewResult* result) {};
+  if (embedder_api_.RemoveView(engine_, &info) != kSuccess) {
+    FML_LOG(ERROR) << "Failed to remove view " << view->view_id();
+  }
 }
 
 void FlutterLinuxEngine::SendWindowMetrics(
@@ -271,10 +253,9 @@ void FlutterLinuxEngine::SendWindowMetrics(
 }
 
 void FlutterLinuxEngine::OnViewCloseRequested(FlutterLinuxView* view) {
-  // Closing the implicit view ends the application.
-  if (view->view_id() == kImplicitViewId) {
-    application_->Quit();
-  }
+  // Views are created by the application's runner, so closing any of them
+  // ends the application.
+  application_->Quit();
 }
 
 void FlutterLinuxEngine::PostFlutterTask(FlutterTask task,

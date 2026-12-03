@@ -103,16 +103,6 @@ bool flutter_linux_engine_is_running(FlutterLinuxEngine* engine) {
   return ToEngine(engine)->running();
 }
 
-FlutterLinuxResult flutter_linux_view_new_implicit(FlutterLinuxEngine* engine,
-                                                   int width,
-                                                   int height,
-                                                   FlutterLinuxView** view) {
-  FlutterLinuxResult result;
-  *view = reinterpret_cast<FlutterLinuxView*>(
-      ToEngine(engine)->CreateImplicitView(width, height, &result).release());
-  return result;
-}
-
 FlutterLinuxResult flutter_linux_view_new(FlutterLinuxEngine* engine,
                                           int width,
                                           int height,

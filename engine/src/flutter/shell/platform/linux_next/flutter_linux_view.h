@@ -23,8 +23,8 @@ class FlutterLinuxView : public Window::Delegate {
   // Creates a view of |engine| with |view_id|, in a window created with
   // |params|. |engine| must outlive the view. Returns nullptr on failure.
   //
-  // Views are normally created with FlutterLinuxEngine::CreateImplicitView
-  // or FlutterLinuxEngine::CreateView, which register them with the engine.
+  // Views are normally created with FlutterLinuxEngine::CreateView, which
+  // registers them with the engine.
   static std::unique_ptr<FlutterLinuxView> Create(FlutterLinuxEngine* engine,
                                                   FlutterViewId view_id,
                                                   const Window::Params& params);

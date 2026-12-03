@@ -30,8 +30,8 @@ enum class FlutterDesktopResult {
   kUnsupportedDisplay,
   // No GPU is available to render with OpenGL ES.
   kNoGpu,
-  // The function can't be called in the current state, such as creating the
-  // implicit view after the engine has started running.
+  // The function can't be called in the current state, such as running an
+  // engine that is already running.
   kInvalidState,
   // Any other failure.
   kFailed,
@@ -224,28 +224,9 @@ class FlutterDesktopEngine {
 // A window that shows the output of an engine.
 class FlutterDesktopView {
  public:
-  // Creates the implicit view of |engine|, which most apps show their
-  // content in, in a window of |width| x |height| logical pixels. Must be
-  // called before the engine runs, and only once per engine. Returns nullptr
-  // on failure. If |result| is not nullptr, it is set to the result.
-  static std::shared_ptr<FlutterDesktopView> create_implicit(
-      std::shared_ptr<FlutterDesktopEngine> engine,
-      int width,
-      int height,
-      FlutterDesktopResult* result = nullptr) {
-    FlutterLinuxView* view = nullptr;
-    if (!internal::set_result(flutter_linux_view_new_implicit(
-                                  engine->engine_, width, height, &view),
-                              result)) {
-      return nullptr;
-    }
-    return std::shared_ptr<FlutterDesktopView>(
-        new FlutterDesktopView(std::move(engine), view));
-  }
-
-  // Creates a view of |engine| other than the implicit view, in a window of
-  // |width| x |height| logical pixels. Returns nullptr on failure. If
-  // |result| is not nullptr, it is set to the result.
+  // Creates a view of |engine| in a window of |width| x |height| logical
+  // pixels. Views can be created before or after the engine runs. Returns
+  // nullptr on failure. If |result| is not nullptr, it is set to the result.
   static std::shared_ptr<FlutterDesktopView> create(
       std::shared_ptr<FlutterDesktopEngine> engine,
       int width,
