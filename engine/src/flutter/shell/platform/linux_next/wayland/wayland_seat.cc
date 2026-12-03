@@ -74,6 +74,11 @@ const zwp_pointer_gesture_pinch_v1_listener WaylandSeat::kPinchListener = {
     .end = PinchEnd,
 };
 
+const zwp_pointer_gesture_hold_v1_listener WaylandSeat::kHoldListener = {
+    .begin = HoldBegin,
+    .end = HoldEnd,
+};
+
 const wl_touch_listener WaylandSeat::kTouchListener = {
     .down = TouchDown,
     .up = TouchUp,
@@ -128,6 +133,9 @@ void WaylandSeat::SetInputHandler(wl_surface* surface, InputHandler* handler) {
   }
   if (pinch_focus_ == surface) {
     pinch_focus_ = nullptr;
+  }
+  if (hold_focus_ == surface) {
+    hold_focus_ = nullptr;
   }
   for (auto it = touch_focus_.begin(); it != touch_focus_.end();) {
     it = it->second == surface ? touch_focus_.erase(it) : std::next(it);
@@ -245,6 +253,11 @@ void WaylandSeat::ReleasePointer() {
     pinch_ = nullptr;
   }
   pinch_focus_ = nullptr;
+  if (hold_ != nullptr) {
+    zwp_pointer_gesture_hold_v1_destroy(hold_);
+    hold_ = nullptr;
+  }
+  hold_focus_ = nullptr;
   if (cursor_shape_device_ != nullptr) {
     wp_cursor_shape_device_v1_destroy(cursor_shape_device_);
     cursor_shape_device_ = nullptr;
@@ -291,14 +304,25 @@ void WaylandSeat::SeatCapabilities(void* data,
           self->pointer_gestures_, self->pointer_);
       zwp_pointer_gesture_pinch_v1_add_listener(self->pinch_, &kPinchListener,
                                                 self);
+      if (zwp_pointer_gestures_v1_get_version(self->pointer_gestures_) >=
+          ZWP_POINTER_GESTURES_V1_GET_HOLD_GESTURE_SINCE_VERSION) {
+        self->hold_ = zwp_pointer_gestures_v1_get_hold_gesture(
+            self->pointer_gestures_, self->pointer_);
+        zwp_pointer_gesture_hold_v1_add_listener(self->hold_, &kHoldListener,
+                                                 self);
+      }
     }
   } else if (!has_pointer && self->pointer_ != nullptr) {
     InputHandler* handler = self->HandlerFor(self->pointer_focus_);
     InputHandler* pinch_handler = self->HandlerFor(self->pinch_focus_);
+    InputHandler* hold_handler = self->HandlerFor(self->hold_focus_);
     self->ReleasePointer();
     uint64_t now = MonotonicMillis() * 1000;
     if (pinch_handler != nullptr) {
       pinch_handler->OnPinchEnd(now, true);
+    }
+    if (hold_handler != nullptr) {
+      hold_handler->OnHoldEnd(now, true);
     }
     if (handler != nullptr) {
       handler->OnPointerLeave(now);
@@ -500,6 +524,33 @@ void WaylandSeat::PinchEnd(void* data,
   self->pinch_focus_ = nullptr;
   if (handler != nullptr) {
     handler->OnPinchEnd(EventTime(time), cancelled != 0);
+  }
+}
+
+void WaylandSeat::HoldBegin(void* data,
+                            zwp_pointer_gesture_hold_v1* hold,
+                            uint32_t serial,
+                            uint32_t time,
+                            wl_surface* surface,
+                            uint32_t fingers) {
+  auto* self = static_cast<WaylandSeat*>(data);
+  self->hold_focus_ = surface;
+  InputHandler* handler = self->HandlerFor(surface);
+  if (handler != nullptr) {
+    handler->OnHoldBegin(EventTime(time));
+  }
+}
+
+void WaylandSeat::HoldEnd(void* data,
+                          zwp_pointer_gesture_hold_v1* hold,
+                          uint32_t serial,
+                          uint32_t time,
+                          int32_t cancelled) {
+  auto* self = static_cast<WaylandSeat*>(data);
+  InputHandler* handler = self->HandlerFor(self->hold_focus_);
+  self->hold_focus_ = nullptr;
+  if (handler != nullptr) {
+    handler->OnHoldEnd(EventTime(time), cancelled != 0);
   }
 }
 

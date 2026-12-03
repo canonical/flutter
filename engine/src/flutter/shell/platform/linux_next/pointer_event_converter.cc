@@ -106,6 +106,7 @@ void PointerEventConverter::StartPanZoom(uint64_t time, bool pinch) {
   EndPanZoom(time);
   pan_active_ = true;
   pinch_active_ = pinch;
+  hold_active_ = false;
   pan_x_ = 0;
   pan_y_ = 0;
   scale_ = 1.0;
@@ -119,6 +120,7 @@ void PointerEventConverter::EndPanZoom(uint64_t time) {
   }
   pan_active_ = false;
   pinch_active_ = false;
+  hold_active_ = false;
   QueuePanZoomEvent(kPanZoomEnd, time);
 }
 
@@ -197,6 +199,8 @@ void PointerEventConverter::OnPointerScroll(uint64_t time,
     if (pinch_active_) {
       return;
     }
+    // Scrolling after a hold continues the same gesture.
+    hold_active_ = false;
     if (!pan_active_ && !scroll.stop) {
       StartPanZoom(time, false);
     }
@@ -341,6 +345,24 @@ void PointerEventConverter::OnPinchUpdate(uint64_t time,
 
 void PointerEventConverter::OnPinchEnd(uint64_t time, bool cancelled) {
   if (pinch_active_) {
+    EndPanZoom(time);
+  }
+  SendEvents(&events_);
+}
+
+// A hold is sent as a pan/zoom gesture with no motion, as on macOS. Flutter
+// stops scrolling when one starts, so touching the touchpad stops a fling.
+void PointerEventConverter::OnHoldBegin(uint64_t time) {
+  if (!pointer_inside_) {
+    return;
+  }
+  StartPanZoom(time, false);
+  hold_active_ = true;
+  SendEvents(&events_);
+}
+
+void PointerEventConverter::OnHoldEnd(uint64_t time, bool cancelled) {
+  if (hold_active_) {
     EndPanZoom(time);
   }
   SendEvents(&events_);

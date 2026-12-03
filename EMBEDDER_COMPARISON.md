@@ -279,6 +279,7 @@ In an earlier run, taken while the screen was off:
 | Mouse cursor | ✅ GDK cursor names | ✅ `cursor-shape-v1` (X11: cursor font; KMS: hardware cursor plane) | ⚠️ `wayland-cursor` themes, a few shapes | ✅ `cursor-shape-v1` | ✅ hardware cursor plane |
 | Scrolling | ✅ smooth and discrete | ⚠️ smooth and discrete (no `axis_value120`) | ⚠️ basic axis events | ⚠️ no `axis_value120` | ✅ libinput |
 | Touchpad pinch and rotate | ✅ GTK gestures | ✅ `pointer-gestures` | ❌ | ❌ | ❌ |
+| Touchpad hold (resting fingers stop a fling) | ❌ | ✅ `pointer-gestures` v3 (KMS: libinput 1.19+) | ❌ | ❌ | ❌ |
 | Touch | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Tablet / stylus | ❌ | ❌ | ❌ | ❌ | ✅ libinput |
 

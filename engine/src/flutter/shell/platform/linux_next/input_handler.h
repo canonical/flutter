@@ -79,6 +79,12 @@ class InputHandler {
                              double scale,
                              double rotation) {}
   virtual void OnPinchEnd(uint64_t time, bool cancelled) {}
+
+  // A touchpad hold gesture at the pointer position: fingers resting on the
+  // touchpad without moving, e.g. to stop a fling. It is cancelled when the
+  // fingers start another gesture, such as scrolling.
+  virtual void OnHoldBegin(uint64_t time) {}
+  virtual void OnHoldEnd(uint64_t time, bool cancelled) {}
 };
 
 // Receives keyboard events for a surface. Called on the platform thread.

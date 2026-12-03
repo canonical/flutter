@@ -19,6 +19,13 @@ namespace flutter {
 
 namespace {
 
+// Hold gestures were added in libinput 1.19, after the version in the
+// sysroot. They follow the pinch events.
+constexpr int kLibinputEventGestureHoldBegin =
+    LIBINPUT_EVENT_GESTURE_PINCH_END + 1;
+constexpr int kLibinputEventGestureHoldEnd =
+    LIBINPUT_EVENT_GESTURE_PINCH_END + 2;
+
 // libinput and libudev are loaded at runtime so the embedder doesn't depend
 // on them unless the KMS backend is used.
 #define KMS_INPUT_FUNCTIONS(F)                                \
@@ -243,7 +250,7 @@ void KmsInput::UpdatePointerAvailable() {
 
 void KmsInput::HandleEvent(libinput_event* event) {
   const LibInput& lib = LoadLibInput();
-  switch (lib.libinput_event_get_type(event)) {
+  switch (static_cast<int>(lib.libinput_event_get_type(event))) {
     case LIBINPUT_EVENT_DEVICE_ADDED: {
       libinput_device* device = lib.libinput_event_get_device(event);
       if (lib.libinput_device_has_capability(device,
@@ -394,6 +401,21 @@ void KmsInput::HandleEvent(libinput_event* event) {
       libinput_event_gesture* gesture =
           lib.libinput_event_get_gesture_event(event);
       delegate_->OnKmsPinchEnd(
+          lib.libinput_event_gesture_get_time_usec(gesture),
+          lib.libinput_event_gesture_get_cancelled(gesture) != 0);
+      break;
+    }
+    case kLibinputEventGestureHoldBegin: {
+      libinput_event_gesture* gesture =
+          lib.libinput_event_get_gesture_event(event);
+      delegate_->OnKmsHoldBegin(
+          lib.libinput_event_gesture_get_time_usec(gesture));
+      break;
+    }
+    case kLibinputEventGestureHoldEnd: {
+      libinput_event_gesture* gesture =
+          lib.libinput_event_get_gesture_event(event);
+      delegate_->OnKmsHoldEnd(
           lib.libinput_event_gesture_get_time_usec(gesture),
           lib.libinput_event_gesture_get_cancelled(gesture) != 0);
       break;

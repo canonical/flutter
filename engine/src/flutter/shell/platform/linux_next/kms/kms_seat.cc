@@ -351,6 +351,18 @@ void KmsSeat::OnKmsPinchEnd(uint64_t time, bool cancelled) {
   }
 }
 
+void KmsSeat::OnKmsHoldBegin(uint64_t time) {
+  if (EnsurePointerEntered(time)) {
+    input_handler_->OnHoldBegin(time);
+  }
+}
+
+void KmsSeat::OnKmsHoldEnd(uint64_t time, bool cancelled) {
+  if (EnsurePointerEntered(time)) {
+    input_handler_->OnHoldEnd(time, cancelled);
+  }
+}
+
 void KmsSeat::OnKmsPointerAvailable(bool available) {
   has_pointer_ = available;
   if (!available && pointer_entered_ && input_handler_ != nullptr) {

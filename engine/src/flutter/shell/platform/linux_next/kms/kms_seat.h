@@ -94,6 +94,8 @@ class KmsSeat : public KmsInput::Delegate {
                         double scale,
                         double rotation) override;
   void OnKmsPinchEnd(uint64_t time, bool cancelled) override;
+  void OnKmsHoldBegin(uint64_t time) override;
+  void OnKmsHoldEnd(uint64_t time, bool cancelled) override;
   void OnKmsPointerAvailable(bool available) override;
 
  private:

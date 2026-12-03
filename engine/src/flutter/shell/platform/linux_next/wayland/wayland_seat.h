@@ -129,6 +129,17 @@ class WaylandSeat {
                        uint32_t serial,
                        uint32_t time,
                        int32_t cancelled);
+  static void HoldBegin(void* data,
+                        zwp_pointer_gesture_hold_v1* hold,
+                        uint32_t serial,
+                        uint32_t time,
+                        wl_surface* surface,
+                        uint32_t fingers);
+  static void HoldEnd(void* data,
+                      zwp_pointer_gesture_hold_v1* hold,
+                      uint32_t serial,
+                      uint32_t time,
+                      int32_t cancelled);
   static void TouchDown(void* data,
                         wl_touch* touch,
                         uint32_t serial,
@@ -195,6 +206,7 @@ class WaylandSeat {
   static const wl_seat_listener kSeatListener;
   static const wl_pointer_listener kPointerListener;
   static const zwp_pointer_gesture_pinch_v1_listener kPinchListener;
+  static const zwp_pointer_gesture_hold_v1_listener kHoldListener;
   static const wl_touch_listener kTouchListener;
   static const wl_keyboard_listener kKeyboardListener;
 
@@ -234,6 +246,10 @@ class WaylandSeat {
   zwp_pointer_gesture_pinch_v1* pinch_ = nullptr;
   // The surface the pinch gesture in progress started in.
   wl_surface* pinch_focus_ = nullptr;
+  // nullptr if the compositor doesn't support hold gestures.
+  zwp_pointer_gesture_hold_v1* hold_ = nullptr;
+  // The surface the hold gesture in progress started in.
+  wl_surface* hold_focus_ = nullptr;
   wl_touch* touch_ = nullptr;
 
   std::map<wl_surface*, InputHandler*> handlers_;

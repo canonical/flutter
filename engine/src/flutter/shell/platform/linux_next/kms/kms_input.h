@@ -67,6 +67,9 @@ class KmsInput {
                                   double rotation) = 0;
     virtual void OnKmsPinchEnd(uint64_t time, bool cancelled) = 0;
 
+    virtual void OnKmsHoldBegin(uint64_t time) = 0;
+    virtual void OnKmsHoldEnd(uint64_t time, bool cancelled) = 0;
+
     // Called when a pointer device is added or removed.
     virtual void OnKmsPointerAvailable(bool available) = 0;
   };

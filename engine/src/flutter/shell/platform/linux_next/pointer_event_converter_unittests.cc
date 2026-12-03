@@ -298,6 +298,57 @@ TEST(PointerEventConverterTest, PinchEndsPan) {
   EXPECT_EQ(delegate.events[5].phase, kPanZoomEnd);
 }
 
+TEST(PointerEventConverterTest, TouchpadHold) {
+  TestDelegate delegate;
+  PointerEventConverter converter(&delegate, kViewId);
+
+  converter.OnPointerEnter(0, 10, 20);
+  converter.OnHoldBegin(1000);
+  converter.OnHoldEnd(2000, false);
+  // An end without a hold in progress is ignored.
+  converter.OnHoldEnd(3000, false);
+
+  ASSERT_EQ(delegate.events.size(), 3u);
+  EXPECT_EQ(delegate.events[1].phase, kPanZoomStart);
+  EXPECT_EQ(delegate.events[1].device_kind, kFlutterPointerDeviceKindTrackpad);
+  EXPECT_DOUBLE_EQ(delegate.events[1].x, 10);
+  EXPECT_DOUBLE_EQ(delegate.events[1].y, 20);
+  EXPECT_EQ(delegate.events[2].phase, kPanZoomEnd);
+  EXPECT_DOUBLE_EQ(delegate.events[2].pan_x, 0);
+  EXPECT_DOUBLE_EQ(delegate.events[2].pan_y, 0);
+}
+
+TEST(PointerEventConverterTest, HoldOutsideViewIgnored) {
+  TestDelegate delegate;
+  PointerEventConverter converter(&delegate, kViewId);
+
+  converter.OnHoldBegin(1000);
+  converter.OnHoldEnd(2000, false);
+
+  EXPECT_TRUE(delegate.events.empty());
+}
+
+TEST(PointerEventConverterTest, ScrollContinuesHold) {
+  TestDelegate delegate;
+  PointerEventConverter converter(&delegate, kViewId);
+
+  converter.OnPointerEnter(0, 0, 0);
+  converter.OnHoldBegin(1000);
+  converter.OnPointerScroll(2000,
+                            {.source = WL_POINTER_AXIS_SOURCE_FINGER, .dy = 1});
+  // A late end of the hold doesn't end the scroll.
+  converter.OnHoldEnd(2500, true);
+  converter.OnPointerScroll(
+      3000, {.source = WL_POINTER_AXIS_SOURCE_FINGER, .stop = true});
+
+  ASSERT_EQ(delegate.events.size(), 4u);
+  EXPECT_EQ(delegate.events[1].phase, kPanZoomStart);
+  EXPECT_EQ(delegate.events[2].phase, kPanZoomUpdate);
+  EXPECT_DOUBLE_EQ(delegate.events[2].pan_y, -5.3);
+  EXPECT_EQ(delegate.events[3].phase, kPanZoomEnd);
+  EXPECT_EQ(delegate.events[3].timestamp, 3000u);
+}
+
 TEST(PointerEventConverterTest, MultiTouch) {
   TestDelegate delegate;
   delegate.scale = 2.0;

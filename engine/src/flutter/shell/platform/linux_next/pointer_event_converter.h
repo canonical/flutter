@@ -18,7 +18,8 @@ namespace flutter {
 // Converts Wayland input events on a view into Flutter pointer events.
 //
 // Mouse buttons and motion are sent as mouse events, wheel scrolling as
-// scroll signals, touchpad scrolling and pinching as pan/zoom gestures and
+// scroll signals, touchpad scrolling, pinching and holding as pan/zoom
+// gestures and
 // each touch point as a separate touch device.
 class PointerEventConverter : public InputHandler {
  public:
@@ -65,6 +66,8 @@ class PointerEventConverter : public InputHandler {
                      double scale,
                      double rotation) override;
   void OnPinchEnd(uint64_t time, bool cancelled) override;
+  void OnHoldBegin(uint64_t time) override;
+  void OnHoldEnd(uint64_t time, bool cancelled) override;
 
  private:
   // Returns an event for the view at a position in logical pixels.
@@ -107,10 +110,11 @@ class PointerEventConverter : public InputHandler {
   void StartPanZoom(uint64_t time, bool pinch);
   void EndPanZoom(uint64_t time);
 
-  // The touchpad scroll or pinch in progress. The pan is in physical pixels
-  // and the rotation is clockwise in radians.
+  // The touchpad scroll, pinch or hold in progress. The pan is in physical
+  // pixels and the rotation is clockwise in radians.
   bool pan_active_ = false;
   bool pinch_active_ = false;
+  bool hold_active_ = false;
   double pan_x_ = 0;
   double pan_y_ = 0;
   double scale_ = 1.0;
