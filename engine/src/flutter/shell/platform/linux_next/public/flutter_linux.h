@@ -21,7 +21,7 @@
 
 namespace flutter {
 
-// The result of a function that can fail. Details of failures are logged.
+// The result of a function that can fail.
 enum class FlutterDesktopResult {
   kSuccess,
   // No display server is available.

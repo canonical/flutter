@@ -8,7 +8,7 @@
 // Part of the binary interface in flutter_linux_abi.h. Separate so it can be
 // used inside the library without the export annotations.
 
-// The result of a function that can fail. Details of failures are logged.
+// The result of a function that can fail.
 typedef enum {
   kFlutterLinuxResultSuccess = 0,
   // No display server is available.
