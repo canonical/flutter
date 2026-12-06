@@ -12,8 +12,11 @@ namespace flutter {
 
 namespace {
 
+// OpenGL ES major versions to try, in order of preference.
+constexpr EGLint kGlesMajorVersions[] = {3, 2};
+
 EGLContext CreateContext(EGLDisplay display, EGLContext share_context) {
-  for (EGLint major_version : {3, 2}) {
+  for (EGLint major_version : kGlesMajorVersions) {
     const EGLint attributes[] = {EGL_CONTEXT_MAJOR_VERSION, major_version,
                                  EGL_NONE};
     EGLContext context =
