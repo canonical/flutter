@@ -29,12 +29,15 @@ EventLoop::TimePoint ToEventLoopTime(uint64_t target_time_nanos,
 
 std::unique_ptr<FlutterLinuxEngine> FlutterLinuxEngine::Create(
     FlutterLinuxApplication* application,
-    Properties properties) {
+    Properties properties,
+    FlutterLinuxResult* result) {
   std::unique_ptr<FlutterLinuxEngine> engine(
       new FlutterLinuxEngine(application, std::move(properties)));
   if (!engine->Initialize()) {
+    *result = kFlutterLinuxResultFailed;
     return nullptr;
   }
+  *result = kFlutterLinuxResultSuccess;
   return engine;
 }
 

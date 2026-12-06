@@ -41,10 +41,11 @@ class FlutterLinuxEngine {
   };
 
   // Creates an engine in |application|, which must outlive the engine.
-  // Returns nullptr on failure.
+  // Returns nullptr on failure. Sets |result| to the result.
   static std::unique_ptr<FlutterLinuxEngine> Create(
       FlutterLinuxApplication* application,
-      Properties properties);
+      Properties properties,
+      FlutterLinuxResult* result);
 
   ~FlutterLinuxEngine();
 

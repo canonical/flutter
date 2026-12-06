@@ -69,9 +69,10 @@ void flutter_linux_application_set_application_id(
   ToApplication(application)->SetApplicationId(application_id);
 }
 
-FlutterLinuxEngine* flutter_linux_engine_new(
+FlutterLinuxResult flutter_linux_engine_new(
     FlutterLinuxApplication* application,
-    const FlutterLinuxEngineProperties* properties) {
+    const FlutterLinuxEngineProperties* properties,
+    FlutterLinuxEngine** engine) {
   flutter::FlutterLinuxEngine::Properties engine_properties;
   engine_properties.assets_path = ResolvePath(properties->assets_path);
   engine_properties.icu_data_path = ResolvePath(properties->icu_data_path);
@@ -85,10 +86,12 @@ FlutterLinuxEngine* flutter_linux_engine_new(
         properties->dart_entrypoint_argv[i]);
   }
 
-  return reinterpret_cast<FlutterLinuxEngine*>(
+  FlutterLinuxResult result;
+  *engine = reinterpret_cast<FlutterLinuxEngine*>(
       flutter::FlutterLinuxEngine::Create(ToApplication(application),
-                                          std::move(engine_properties))
+                                          std::move(engine_properties), &result)
           .release());
+  return result;
 }
 
 void flutter_linux_engine_free(FlutterLinuxEngine* engine) {

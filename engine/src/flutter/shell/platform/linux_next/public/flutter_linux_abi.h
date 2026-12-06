@@ -55,10 +55,11 @@ FLUTTER_EXPORT void flutter_linux_application_set_application_id(
     FlutterLinuxApplication* application,
     const char* application_id);
 
-// Creates an engine, or returns nullptr on failure.
-FLUTTER_EXPORT FlutterLinuxEngine* flutter_linux_engine_new(
-    FlutterLinuxApplication* application,
-    const FlutterLinuxEngineProperties* properties);
+// Creates an engine. On success, sets |engine| to the new engine.
+FLUTTER_EXPORT FlutterLinuxResult
+flutter_linux_engine_new(FlutterLinuxApplication* application,
+                         const FlutterLinuxEngineProperties* properties,
+                         FlutterLinuxEngine** engine);
 
 FLUTTER_EXPORT void flutter_linux_engine_free(FlutterLinuxEngine* engine);
 

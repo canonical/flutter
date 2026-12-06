@@ -51,7 +51,7 @@ TEST(FlutterLinuxTest, CreateApplicationWithoutDisplayServerFails) {
 
 TEST(FlutterLinuxTest, ApplicationRunReturnsIfQuit) {
   std::shared_ptr<FlutterDesktopApplication> application =
-      FlutterDesktopApplication::create();
+      FlutterDesktopApplication::create(nullptr);
   if (application == nullptr) {
     GTEST_SKIP() << "No display server available";
   }
@@ -62,7 +62,7 @@ TEST(FlutterLinuxTest, ApplicationRunReturnsIfQuit) {
 
 TEST(FlutterLinuxTest, EngineRunFailsWithoutAssets) {
   std::shared_ptr<FlutterDesktopApplication> application =
-      FlutterDesktopApplication::create();
+      FlutterDesktopApplication::create(nullptr);
   if (application == nullptr) {
     GTEST_SKIP() << "No display server available";
   }
@@ -72,7 +72,7 @@ TEST(FlutterLinuxTest, EngineRunFailsWithoutAssets) {
   properties.icu_data_path = "/flutter-linux-test/no-such-icudtl.dat";
   properties.aot_library_path = "/flutter-linux-test/no-such-libapp.so";
   std::shared_ptr<FlutterDesktopEngine> engine =
-      FlutterDesktopEngine::create(application, properties);
+      FlutterDesktopEngine::create(application, properties, nullptr);
   ASSERT_NE(engine, nullptr);
   EXPECT_EQ(engine->application(), application);
 
@@ -85,13 +85,13 @@ TEST(FlutterLinuxTest, EngineRunFailsWithoutAssets) {
 
 TEST(FlutterLinuxTest, CreateViews) {
   std::shared_ptr<FlutterDesktopApplication> application =
-      FlutterDesktopApplication::create();
+      FlutterDesktopApplication::create(nullptr);
   if (application == nullptr) {
     GTEST_SKIP() << "No display server available";
   }
 
   std::shared_ptr<FlutterDesktopEngine> engine =
-      FlutterDesktopEngine::create(application, {});
+      FlutterDesktopEngine::create(application, {}, nullptr);
   ASSERT_NE(engine, nullptr);
 
   // IDs are assigned in order, starting with the implicit view.
@@ -103,14 +103,14 @@ TEST(FlutterLinuxTest, CreateViews) {
   EXPECT_EQ(view0->id(), 0);
 
   std::shared_ptr<FlutterDesktopView> view1 =
-      FlutterDesktopView::create(engine, 100, 100);
+      FlutterDesktopView::create(engine, 100, 100, nullptr);
   ASSERT_NE(view1, nullptr);
   EXPECT_EQ(view1->id(), 1);
 
   // IDs aren't reused.
   view0.reset();
   std::shared_ptr<FlutterDesktopView> view2 =
-      FlutterDesktopView::create(engine, 100, 100);
+      FlutterDesktopView::create(engine, 100, 100, nullptr);
   ASSERT_NE(view2, nullptr);
   EXPECT_EQ(view2->id(), 2);
 }

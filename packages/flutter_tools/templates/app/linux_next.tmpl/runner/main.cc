@@ -19,9 +19,11 @@ int main(int argc, char **argv) {
   properties.aot_library_path = "lib/libapp.so";
   properties.dart_entrypoint_arguments.assign(argv + 1, argv + argc);
 
-  auto engine = flutter::FlutterDesktopEngine::create(application, properties);
+  auto engine =
+      flutter::FlutterDesktopEngine::create(application, properties, &result);
   if (!engine) {
-    std::cerr << "Failed to create Flutter engine\n";
+    std::cerr << "Failed to create Flutter engine: "
+              << flutter::to_string(result) << "\n";
     return 1;
   }
 

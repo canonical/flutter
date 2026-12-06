@@ -96,7 +96,7 @@ class FlutterDesktopApplication {
   // Creates an application. Returns nullptr on failure. If |result| is not
   // nullptr, it is set to the result.
   static std::shared_ptr<FlutterDesktopApplication> create(
-      FlutterDesktopResult* result = nullptr) {
+      FlutterDesktopResult* result) {
     FlutterLinuxApplication* application = nullptr;
     if (!internal::set_result(flutter_linux_application_new(&application),
                               result)) {
@@ -160,10 +160,12 @@ struct FlutterDesktopEngineProperties {
 // An instance of the Flutter engine.
 class FlutterDesktopEngine {
  public:
-  // Creates an engine in |application|. Returns nullptr on failure.
+  // Creates an engine in |application|. Returns nullptr on failure. If
+  // |result| is not nullptr, it is set to the result.
   static std::shared_ptr<FlutterDesktopEngine> create(
       std::shared_ptr<FlutterDesktopApplication> application,
-      const FlutterDesktopEngineProperties& properties) {
+      const FlutterDesktopEngineProperties& properties,
+      FlutterDesktopResult* result) {
     std::vector<const char*> argv;
     argv.reserve(properties.dart_entrypoint_arguments.size());
     for (const std::string& argument : properties.dart_entrypoint_arguments) {
@@ -178,9 +180,11 @@ class FlutterDesktopEngine {
     abi_properties.dart_entrypoint_argc = static_cast<int>(argv.size());
     abi_properties.dart_entrypoint_argv = argv.data();
 
-    FlutterLinuxEngine* engine =
-        flutter_linux_engine_new(application->application_, &abi_properties);
-    if (engine == nullptr) {
+    FlutterLinuxEngine* engine = nullptr;
+    if (!internal::set_result(
+            flutter_linux_engine_new(application->application_, &abi_properties,
+                                     &engine),
+            result)) {
       return nullptr;
     }
     return std::shared_ptr<FlutterDesktopEngine>(
@@ -197,7 +201,7 @@ class FlutterDesktopEngine {
   //
   // Must only be called once; calling it more than once is a programming
   // error.
-  bool run(FlutterDesktopResult* result = nullptr) {
+  bool run(FlutterDesktopResult* result) {
     return internal::set_result(flutter_linux_engine_run(engine_), result);
   }
 
@@ -231,7 +235,7 @@ class FlutterDesktopView {
       std::shared_ptr<FlutterDesktopEngine> engine,
       int width,
       int height,
-      FlutterDesktopResult* result = nullptr) {
+      FlutterDesktopResult* result) {
     FlutterLinuxView* view = nullptr;
     if (!internal::set_result(
             flutter_linux_view_new(engine->engine_, width, height, &view),
