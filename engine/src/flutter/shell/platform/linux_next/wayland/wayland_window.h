@@ -12,9 +12,8 @@
 #include <string>
 
 #include "flutter/fml/macros.h"
-#include "flutter/shell/platform/linux_next/third_party/wayland_protocols/wayland-client-protocol.h"
-#include "flutter/shell/platform/linux_next/third_party/wayland_protocols/xdg-shell-client-protocol.h"
 #include "flutter/shell/platform/linux_next/wayland/wayland_display.h"
+#include "flutter/shell/platform/linux_next/wayland/wayland_object.h"
 #include "flutter/shell/platform/linux_next/window.h"
 
 namespace flutter {
@@ -61,9 +60,10 @@ class WaylandWindow : public Window {
 
   WaylandDisplay* display_;
   Delegate* delegate_;
-  wl_surface* surface_ = nullptr;
-  xdg_surface* xdg_surface_ = nullptr;
-  xdg_toplevel* xdg_toplevel_ = nullptr;
+  // Declared in order of creation, so they're destroyed in reverse.
+  WaylandObject<wl_surface> surface_;
+  WaylandObject<xdg_surface> xdg_surface_;
+  WaylandObject<xdg_toplevel> xdg_toplevel_;
 
   // Held while changing and committing the surface, which is done on both
   // the platform and raster threads.

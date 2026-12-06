@@ -11,8 +11,7 @@
 #include "flutter/fml/macros.h"
 #include "flutter/shell/platform/linux_next/event_loop.h"
 #include "flutter/shell/platform/linux_next/public/flutter_linux_result.h"
-#include "flutter/shell/platform/linux_next/third_party/wayland_protocols/wayland-client-protocol.h"
-#include "flutter/shell/platform/linux_next/third_party/wayland_protocols/xdg-shell-client-protocol.h"
+#include "flutter/shell/platform/linux_next/wayland/wayland_object.h"
 #include "flutter/shell/platform/linux_next/window.h"
 
 namespace flutter {
@@ -30,10 +29,10 @@ class WaylandDisplay : public EventLoop::Source {
 
   ~WaylandDisplay() override;
 
-  wl_display* display() const { return display_; }
-  wl_compositor* compositor() const { return compositor_; }
-  wl_shm* shm() const { return shm_; }
-  xdg_wm_base* wm_base() const { return wm_base_; }
+  wl_display* display() const { return display_.get(); }
+  wl_compositor* compositor() const { return compositor_.get(); }
+  wl_shm* shm() const { return shm_.get(); }
+  xdg_wm_base* wm_base() const { return wm_base_.get(); }
 
   // Creates a top-level window. |delegate| must outlive the window.
   std::unique_ptr<Window> CreateWindow(Window::Delegate* delegate,
@@ -54,7 +53,7 @@ class WaylandDisplay : public EventLoop::Source {
   void Dispatch(bool readable) override;
 
  private:
-  WaylandDisplay(wl_display* display, EventLoop* event_loop);
+  WaylandDisplay(WaylandObject<wl_display> display, EventLoop* event_loop);
 
   FlutterLinuxResult Initialize();
 
@@ -74,12 +73,14 @@ class WaylandDisplay : public EventLoop::Source {
   static const wl_registry_listener kRegistryListener;
   static const xdg_wm_base_listener kWmBaseListener;
 
-  wl_display* display_;
   EventLoop* event_loop_;
-  wl_registry* registry_ = nullptr;
-  wl_compositor* compositor_ = nullptr;
-  wl_shm* shm_ = nullptr;
-  xdg_wm_base* wm_base_ = nullptr;
+
+  // The display must be declared first so it's disconnected last.
+  WaylandObject<wl_display> display_;
+  WaylandObject<wl_registry> registry_;
+  WaylandObject<wl_compositor> compositor_;
+  WaylandObject<wl_shm> shm_;
+  WaylandObject<xdg_wm_base> wm_base_;
 
   // True between preparing to read events and reading or cancelling.
   bool read_prepared_ = false;

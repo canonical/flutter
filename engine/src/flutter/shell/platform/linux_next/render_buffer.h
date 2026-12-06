@@ -12,7 +12,7 @@
 
 #include "flutter/fml/macros.h"
 #include "flutter/shell/platform/linux_next/egl_manager.h"
-#include "flutter/shell/platform/linux_next/third_party/wayland_protocols/wayland-client-protocol.h"
+#include "flutter/shell/platform/linux_next/wayland/wayland_object.h"
 
 namespace flutter {
 
@@ -39,7 +39,7 @@ class RenderBuffer {
   virtual bool PrepareToPresent() = 0;
 
   // The Wayland buffer to attach to a surface.
-  wl_buffer* buffer() const { return buffer_; }
+  wl_buffer* buffer() const { return buffer_.get(); }
 
   // True from when the buffer is attached to a surface until the display
   // server releases it. The buffer must not be rendered into while busy.
@@ -57,8 +57,8 @@ class RenderBuffer {
   // added.
   bool CreateFramebuffer(GLuint color, bool depth_stencil);
 
-  // Sets the Wayland buffer, which this object takes ownership of.
-  void SetBuffer(wl_buffer* buffer);
+  // Sets the Wayland buffer.
+  void SetBuffer(WaylandObject<wl_buffer> buffer);
 
   EGLManager* egl() const { return egl_; }
 
@@ -72,7 +72,7 @@ class RenderBuffer {
   int height_;
   GLuint depth_stencil_ = 0;
   GLuint framebuffer_ = 0;
-  wl_buffer* buffer_ = nullptr;
+  WaylandObject<wl_buffer> buffer_;
 
   // Set on the raster thread and cleared on the thread that dispatches the
   // buffer's events.

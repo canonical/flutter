@@ -52,6 +52,7 @@ source_set("flutter_linux_sources") {
     "wayland/shm_buffer.h",
     "wayland/wayland_display.cc",
     "wayland/wayland_display.h",
+    "wayland/wayland_object.h",
     "wayland/wayland_window.cc",
     "wayland/wayland_window.h",
     "window.h",

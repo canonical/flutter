@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cerrno>
 #include <cstring>
+#include <utility>
 
 #include "flutter/fml/logging.h"
 #include "flutter/shell/platform/linux_next/wayland/wayland_window.h"
@@ -26,13 +27,13 @@ constexpr uint32_t kMaxWmBaseVersion = 1;
 constexpr uint32_t kMaxShmVersion = 1;
 
 template <typename T>
-T* Bind(wl_registry* registry,
-        uint32_t name,
-        const wl_interface* interface,
-        uint32_t server_version,
-        uint32_t max_version) {
-  return static_cast<T*>(wl_registry_bind(
-      registry, name, interface, std::min(server_version, max_version)));
+WaylandObject<T> Bind(wl_registry* registry,
+                      uint32_t name,
+                      const wl_interface* interface,
+                      uint32_t server_version,
+                      uint32_t max_version) {
+  return WaylandObject<T>(static_cast<T*>(wl_registry_bind(
+      registry, name, interface, std::min(server_version, max_version))));
 }
 
 }  // namespace
@@ -49,7 +50,7 @@ const xdg_wm_base_listener WaylandDisplay::kWmBaseListener = {
 std::unique_ptr<WaylandDisplay> WaylandDisplay::Create(
     EventLoop* event_loop,
     FlutterLinuxResult* result) {
-  wl_display* display = wl_display_connect(nullptr);
+  WaylandObject<wl_display> display(wl_display_connect(nullptr));
   if (display == nullptr) {
     FML_LOG(ERROR) << "Failed to connect to Wayland compositor: "
                    << strerror(errno);
@@ -58,7 +59,7 @@ std::unique_ptr<WaylandDisplay> WaylandDisplay::Create(
   }
 
   std::unique_ptr<WaylandDisplay> wayland_display(
-      new WaylandDisplay(display, event_loop));
+      new WaylandDisplay(std::move(display), event_loop));
   *result = wayland_display->Initialize();
   if (*result != kFlutterLinuxResultSuccess) {
     return nullptr;
@@ -66,33 +67,21 @@ std::unique_ptr<WaylandDisplay> WaylandDisplay::Create(
   return wayland_display;
 }
 
-WaylandDisplay::WaylandDisplay(wl_display* display, EventLoop* event_loop)
-    : display_(display), event_loop_(event_loop) {}
+WaylandDisplay::WaylandDisplay(WaylandObject<wl_display> display,
+                               EventLoop* event_loop)
+    : event_loop_(event_loop), display_(std::move(display)) {}
 
 WaylandDisplay::~WaylandDisplay() {
   event_loop_->RemoveSource(this);
   if (read_prepared_) {
-    wl_display_cancel_read(display_);
+    wl_display_cancel_read(display_.get());
   }
-  if (shm_ != nullptr) {
-    wl_shm_destroy(shm_);
-  }
-  if (wm_base_ != nullptr) {
-    xdg_wm_base_destroy(wm_base_);
-  }
-  if (compositor_ != nullptr) {
-    wl_compositor_destroy(compositor_);
-  }
-  if (registry_ != nullptr) {
-    wl_registry_destroy(registry_);
-  }
-  wl_display_disconnect(display_);
 }
 
 FlutterLinuxResult WaylandDisplay::Initialize() {
-  registry_ = wl_display_get_registry(display_);
-  wl_registry_add_listener(registry_, &kRegistryListener, this);
-  if (wl_display_roundtrip(display_) < 0) {
+  registry_.reset(wl_display_get_registry(display_.get()));
+  wl_registry_add_listener(registry_.get(), &kRegistryListener, this);
+  if (wl_display_roundtrip(display_.get()) < 0) {
     FML_LOG(ERROR) << "Failed to get Wayland globals";
     return kFlutterLinuxResultFailed;
   }
@@ -122,7 +111,7 @@ std::unique_ptr<Window> WaylandDisplay::CreateWindow(
 }
 
 int WaylandDisplay::GetFd() const {
-  return wl_display_get_fd(display_);
+  return wl_display_get_fd(display_.get());
 }
 
 void WaylandDisplay::Prepare() {
@@ -131,8 +120,8 @@ void WaylandDisplay::Prepare() {
   }
 
   // Events can't be read until everything already queued is dispatched.
-  while (wl_display_prepare_read(display_) != 0) {
-    if (wl_display_dispatch_pending(display_) < 0) {
+  while (wl_display_prepare_read(display_.get()) != 0) {
+    if (wl_display_dispatch_pending(display_.get()) < 0) {
       HandleError();
       return;
     }
@@ -141,7 +130,7 @@ void WaylandDisplay::Prepare() {
 
   // Send any requests made since the last iteration. If the socket buffer is
   // full the remainder is sent on the next iteration.
-  if (wl_display_flush(display_) < 0 && errno != EAGAIN) {
+  if (wl_display_flush(display_.get()) < 0 && errno != EAGAIN) {
     HandleError();
   }
 }
@@ -150,26 +139,26 @@ void WaylandDisplay::Dispatch(bool readable) {
   if (read_prepared_) {
     read_prepared_ = false;
     if (readable) {
-      if (wl_display_read_events(display_) < 0) {
+      if (wl_display_read_events(display_.get()) < 0) {
         HandleError();
         return;
       }
     } else {
-      wl_display_cancel_read(display_);
+      wl_display_cancel_read(display_.get());
     }
   }
 
   if (failed_) {
     return;
   }
-  if (wl_display_dispatch_pending(display_) < 0) {
+  if (wl_display_dispatch_pending(display_.get()) < 0) {
     HandleError();
   }
 }
 
 void WaylandDisplay::HandleError() {
   if (read_prepared_) {
-    wl_display_cancel_read(display_);
+    wl_display_cancel_read(display_.get());
     read_prepared_ = false;
   }
   if (failed_) {
@@ -177,7 +166,7 @@ void WaylandDisplay::HandleError() {
   }
   failed_ = true;
 
-  int error = wl_display_get_error(display_);
+  int error = wl_display_get_error(display_.get());
   FML_LOG(ERROR) << "Lost connection to Wayland compositor: "
                  << strerror(error != 0 ? error : errno);
   if (error_callback_) {
@@ -200,7 +189,7 @@ void WaylandDisplay::RegistryGlobal(void* data,
   } else if (strcmp(interface, xdg_wm_base_interface.name) == 0) {
     self->wm_base_ = Bind<xdg_wm_base>(registry, name, &xdg_wm_base_interface,
                                        version, kMaxWmBaseVersion);
-    xdg_wm_base_add_listener(self->wm_base_, &kWmBaseListener, self);
+    xdg_wm_base_add_listener(self->wm_base_.get(), &kWmBaseListener, self);
   } else if (strcmp(interface, wl_shm_interface.name) == 0) {
     self->shm_ = Bind<wl_shm>(registry, name, &wl_shm_interface, version,
                               kMaxShmVersion);
