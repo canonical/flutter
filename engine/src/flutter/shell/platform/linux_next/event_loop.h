@@ -118,9 +118,13 @@ class EventLoop {
   std::atomic<bool> quit_ = false;
 
   // The IDs epoll reports for each source. IDs aren't reused, so a removed
-  // source can't be confused with one added later.
+  // source can't be confused with one added later. Sources removed while
+  // iterating are set to nullptr until iteration completes.
   std::vector<std::pair<uint64_t, Source*>> sources_;
   uint64_t next_id_ = kFirstId;
+
+  // How many calls to Iterate are in progress, as sources may call it.
+  int iterate_depth_ = 0;
 
   std::mutex tasks_mutex_;
   std::priority_queue<ScheduledTask,

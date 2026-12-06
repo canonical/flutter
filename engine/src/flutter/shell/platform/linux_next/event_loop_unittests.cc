@@ -154,5 +154,54 @@ TEST(EventLoopTest, DispatchesSources) {
   EXPECT_EQ(source.read_count, 1);
 }
 
+TEST(EventLoopTest, RemoveSourceWhileDispatching) {
+  EventLoop loop;
+
+  // A source that removes another source when dispatched.
+  class RemovingSource : public PipeSource {
+   public:
+    explicit RemovingSource(EventLoop* loop) : loop_(loop) {}
+    void Dispatch(bool readable) override {
+      PipeSource::Dispatch(readable);
+      if (readable && to_remove != nullptr) {
+        loop_->RemoveSource(to_remove);
+      }
+    }
+    Source* to_remove = nullptr;
+
+   private:
+    EventLoop* loop_;
+  };
+
+  RemovingSource source1(&loop);
+  RemovingSource source2(&loop);
+  PipeSource source3;
+  loop.AddSource(&source1);
+  loop.AddSource(&source2);
+  loop.AddSource(&source3);
+  source1.to_remove = &source3;
+  source2.to_remove = &source2;
+
+  source1.Write();
+  source2.Write();
+  source3.Write();
+  loop.Iterate(true);
+  EXPECT_EQ(source1.read_count, 1);
+  EXPECT_EQ(source2.read_count, 1);
+  EXPECT_EQ(source3.read_count, 0);
+
+  source1.to_remove = nullptr;
+  source1.Write();
+  source2.Write();
+  loop.Iterate(true);
+  EXPECT_EQ(source1.prepare_count, 2);
+  EXPECT_EQ(source1.read_count, 2);
+  EXPECT_EQ(source2.prepare_count, 1);
+  EXPECT_EQ(source2.read_count, 1);
+  EXPECT_EQ(source3.prepare_count, 1);
+
+  loop.RemoveSource(&source1);
+}
+
 }  // namespace testing
 }  // namespace flutter
