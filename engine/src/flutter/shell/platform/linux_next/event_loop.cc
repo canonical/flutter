@@ -12,7 +12,6 @@
 #include <algorithm>
 #include <cerrno>
 #include <cstring>
-#include <map>
 #include <vector>
 
 #include "flutter/fml/eintr_wrapper.h"
@@ -142,15 +141,12 @@ void EventLoop::Iterate(bool may_block) {
     n_events = 0;
   }
 
-  std::map<uint64_t, uint32_t> ready;
   for (int i = 0; i < n_events; i++) {
     uint64_t id = events[i].data.u64;
     if (id == kWakeId) {
       DrainFd(wake_fd_.get());
     } else if (id == kTimerId) {
       DrainFd(timer_fd_.get());
-    } else {
-      ready[id] = events[i].events;
     }
   }
 
@@ -160,7 +156,10 @@ void EventLoop::Iterate(bool may_block) {
                   std::make_pair(id, source)) == sources_.end()) {
       continue;
     }
-    source->Dispatch(ready.count(id) != 0);
+    bool is_ready = std::any_of(
+        events, events + n_events,
+        [id = id](const epoll_event& e) { return e.data.u64 == id; });
+    source->Dispatch(is_ready);
   }
 
   RunExpiredTasks();
