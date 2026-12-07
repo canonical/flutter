@@ -60,6 +60,9 @@ class FlutterLinuxEngine {
 
   FlutterLinuxApplication* application() const { return application_; }
 
+  // The embedder API functions the engine calls, which tests can replace.
+  FlutterEngineProcTable& embedder_api() { return embedder_api_; }
+
   // Creates a view in a window of |width| x |height| logical pixels. Views
   // can be created before or after the engine runs. Returns nullptr on
   // failure. Sets |result| to the result.
