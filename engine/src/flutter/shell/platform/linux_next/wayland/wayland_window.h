@@ -61,9 +61,9 @@ class WaylandWindow : public Window {
   WaylandDisplay* display_;
   Delegate* delegate_;
   // Declared in order of creation, so they're destroyed in reverse.
-  WaylandObject<wl_surface> surface_;
-  WaylandObject<xdg_surface> xdg_surface_;
-  WaylandObject<xdg_toplevel> xdg_toplevel_;
+  WlSurface surface_;
+  XdgSurface xdg_surface_;
+  XdgToplevel xdg_toplevel_;
 
   // Held while changing and committing the surface, which is done on both
   // the platform and raster threads.

@@ -57,7 +57,7 @@ bool RenderBuffer::CreateFramebuffer(GLuint color, bool depth_stencil) {
   return true;
 }
 
-void RenderBuffer::SetBuffer(WaylandObject<wl_buffer> buffer) {
+void RenderBuffer::SetBuffer(WlBuffer buffer) {
   buffer_ = std::move(buffer);
   wl_buffer_add_listener(buffer_.get(), &kBufferListener, this);
 }

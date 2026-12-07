@@ -53,7 +53,7 @@ class WaylandDisplay : public EventLoop::Source {
   void Dispatch(bool readable) override;
 
  private:
-  WaylandDisplay(WaylandObject<wl_display> display, EventLoop* event_loop);
+  WaylandDisplay(WlDisplay display, EventLoop* event_loop);
 
   FlutterLinuxResult Initialize();
 
@@ -76,11 +76,11 @@ class WaylandDisplay : public EventLoop::Source {
   EventLoop* event_loop_;
 
   // The display must be declared first so it's disconnected last.
-  WaylandObject<wl_display> display_;
-  WaylandObject<wl_registry> registry_;
-  WaylandObject<wl_compositor> compositor_;
-  WaylandObject<wl_shm> shm_;
-  WaylandObject<xdg_wm_base> wm_base_;
+  WlDisplay display_;
+  WlRegistry registry_;
+  WlCompositor compositor_;
+  WlShm shm_;
+  XdgWmBase wm_base_;
 
   // True between preparing to read events and reading or cancelling.
   bool read_prepared_ = false;

@@ -50,7 +50,7 @@ const xdg_wm_base_listener WaylandDisplay::kWmBaseListener = {
 std::unique_ptr<WaylandDisplay> WaylandDisplay::Create(
     EventLoop* event_loop,
     FlutterLinuxResult* result) {
-  WaylandObject<wl_display> display(wl_display_connect(nullptr));
+  WlDisplay display(wl_display_connect(nullptr));
   if (display == nullptr) {
     FML_LOG(ERROR) << "Failed to connect to Wayland compositor: "
                    << strerror(errno);
@@ -67,8 +67,7 @@ std::unique_ptr<WaylandDisplay> WaylandDisplay::Create(
   return wayland_display;
 }
 
-WaylandDisplay::WaylandDisplay(WaylandObject<wl_display> display,
-                               EventLoop* event_loop)
+WaylandDisplay::WaylandDisplay(WlDisplay display, EventLoop* event_loop)
     : event_loop_(event_loop), display_(std::move(display)) {}
 
 WaylandDisplay::~WaylandDisplay() {

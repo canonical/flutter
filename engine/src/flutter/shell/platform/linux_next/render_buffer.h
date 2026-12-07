@@ -58,7 +58,7 @@ class RenderBuffer {
   bool CreateFramebuffer(GLuint color, bool depth_stencil);
 
   // Sets the Wayland buffer.
-  void SetBuffer(WaylandObject<wl_buffer> buffer);
+  void SetBuffer(WlBuffer buffer);
 
   EGLManager* egl() const { return egl_; }
 
@@ -72,7 +72,7 @@ class RenderBuffer {
   int height_;
   GLuint depth_stencil_ = 0;
   GLuint framebuffer_ = 0;
-  WaylandObject<wl_buffer> buffer_;
+  WlBuffer buffer_;
 
   // Set on the raster thread and cleared on the thread that dispatches the
   // buffer's events.

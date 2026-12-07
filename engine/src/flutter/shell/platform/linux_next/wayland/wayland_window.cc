@@ -45,7 +45,7 @@ bool WaylandWindow::Initialize(const Params& params) {
   // other windows. This may be called from Dart code, which shouldn't be
   // re-entered by events.
   wl_display* wl_display = display_->display();
-  WaylandObject<wl_event_queue> queue(wl_display_create_queue(wl_display));
+  WlEventQueue queue(wl_display_create_queue(wl_display));
   auto create_wrapper = [queue = queue.get()](auto* proxy) {
     auto* wrapper =
         static_cast<decltype(proxy)>(wl_proxy_create_wrapper(proxy));

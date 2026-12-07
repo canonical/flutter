@@ -68,6 +68,19 @@ struct WaylandDeleter<xdg_toplevel>
 template <typename T>
 using WaylandObject = std::unique_ptr<T, WaylandDeleter<T>>;
 
+// Owning handles for the Wayland objects the embedder uses.
+using WlDisplay = WaylandObject<wl_display>;
+using WlEventQueue = WaylandObject<wl_event_queue>;
+using WlRegistry = WaylandObject<wl_registry>;
+using WlCompositor = WaylandObject<wl_compositor>;
+using WlShm = WaylandObject<wl_shm>;
+using WlShmPool = WaylandObject<wl_shm_pool>;
+using WlBuffer = WaylandObject<wl_buffer>;
+using WlSurface = WaylandObject<wl_surface>;
+using XdgWmBase = WaylandObject<xdg_wm_base>;
+using XdgSurface = WaylandObject<xdg_surface>;
+using XdgToplevel = WaylandObject<xdg_toplevel>;
+
 }  // namespace flutter
 
 #endif  // FLUTTER_SHELL_PLATFORM_LINUX_NEXT_WAYLAND_WAYLAND_OBJECT_H_
