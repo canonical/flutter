@@ -146,6 +146,21 @@ TEST_F(FlutterLinuxEngineTest, RunFails) {
   EXPECT_FALSE(engine_->running());
 }
 
+TEST_F(FlutterLinuxEngineTest, RunFailsWithoutAssets) {
+  // The real embedder API is used, so the engine fails to load the assets.
+  FlutterLinuxEngine::Properties properties;
+  properties.assets_path = "/flutter-linux-test/no-such-assets";
+  properties.icu_data_path = "/flutter-linux-test/no-such-icudtl.dat";
+  properties.aot_library_path = "/flutter-linux-test/no-such-libapp.so";
+  FlutterLinuxResult result;
+  engine_ = FlutterLinuxEngine::Create(application_.get(),
+                                       std::move(properties), &result);
+  ASSERT_NE(engine_, nullptr);
+
+  EXPECT_EQ(engine_->Run(), kFlutterLinuxResultFailed);
+  EXPECT_FALSE(engine_->running());
+}
+
 TEST_F(FlutterLinuxEngineTest, RunTwiceFails) {
   CreateEngine({});
   EXPECT_EQ(engine_->Run(), kFlutterLinuxResultSuccess);
@@ -179,6 +194,27 @@ TEST_F(FlutterLinuxEngineTest, NoShutdownIfNotRun) {
 
   engine_.reset();
   EXPECT_FALSE(shutdown_called);
+}
+
+TEST_F(FlutterLinuxEngineTest, CreateViewAssignsIds) {
+  CreateEngine({});
+
+  // IDs are assigned in order, starting with the implicit view.
+  std::unique_ptr<FlutterLinuxView> view0 = CreateView();
+  ASSERT_NE(view0, nullptr);
+  EXPECT_EQ(view0->view_id(), kImplicitViewId);
+  std::unique_ptr<FlutterLinuxView> view1 = CreateView();
+  ASSERT_NE(view1, nullptr);
+  EXPECT_EQ(view1->view_id(), 1);
+
+  // IDs aren't reused.
+  DestroyView(std::move(view0));
+  std::unique_ptr<FlutterLinuxView> view2 = CreateView();
+  ASSERT_NE(view2, nullptr);
+  EXPECT_EQ(view2->view_id(), 2);
+
+  DestroyView(std::move(view1));
+  DestroyView(std::move(view2));
 }
 
 TEST_F(FlutterLinuxEngineTest, AddViewsWhenRun) {

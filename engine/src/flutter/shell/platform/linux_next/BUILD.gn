@@ -130,8 +130,8 @@ executable("flutter_linux_next_unittests") {
 
   sources = [
     "event_loop_unittests.cc",
+    "flutter_linux_application_unittests.cc",
     "flutter_linux_engine_unittests.cc",
-    "flutter_linux_unittests.cc",
   ]
 
   public_configs = [ "//flutter:config" ]
