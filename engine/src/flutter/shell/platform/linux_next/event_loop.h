@@ -40,7 +40,7 @@ class EventLoop {
     virtual int GetFd() const = 0;
 
     // Called before the loop waits.
-    virtual void Prepare() {}
+    virtual void Prepare() = 0;
 
     // Called after the loop has waited. |readable| is true if input is
     // available on the file descriptor.
