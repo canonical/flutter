@@ -28,6 +28,28 @@ _public_headers = [
   "public/flutter_linux_result.h",
 ]
 
+# Separate from the other sources so it can be tested with a mock EGL.
+source_set("egl_manager") {
+  visibility = [
+    ":flutter_linux_next_egl_unittests",
+    ":flutter_linux_sources",
+  ]
+
+  sources = [
+    "egl_manager.cc",
+    "egl_manager.h",
+  ]
+
+  configs += [
+    "//flutter/shell/platform/linux_next/config:egl",
+    "//flutter/shell/platform/linux_next/config:glesv2",
+  ]
+
+  public_configs = [ ":no_x11" ]
+
+  deps = [ "//flutter/fml" ]
+}
+
 source_set("flutter_linux_sources") {
   public = _public_headers
 
@@ -37,8 +59,6 @@ source_set("flutter_linux_sources") {
   sources = [
     "compositor.cc",
     "compositor.h",
-    "egl_manager.cc",
-    "egl_manager.h",
     "event_loop.cc",
     "event_loop.h",
     "flutter_linux_abi.cc",
@@ -78,6 +98,7 @@ source_set("flutter_linux_sources") {
   defines = [ "FLUTTER_ENGINE_NO_PROTOTYPES" ]
 
   public_deps = [
+    ":egl_manager",
     "//flutter/shell/platform/common:common_cpp_library_headers",
     "//flutter/shell/platform/linux_next/third_party/wayland_protocols",
   ]
@@ -120,6 +141,27 @@ executable("flutter_linux_next_unittests") {
     ":flutter_linux_sources",
     "//flutter/shell/platform/embedder:embedder_as_internal_library",
     "//flutter/shell/platform/embedder:embedder_test_utils",
+    "//flutter/testing",
+  ]
+}
+
+# Separate from flutter_linux_next_unittests as the mock replaces EGL for the
+# whole executable.
+executable("flutter_linux_next_egl_unittests") {
+  testonly = true
+
+  sources = [
+    "egl_manager_unittests.cc",
+    "testing/mock_egl.cc",
+    "testing/mock_egl.h",
+  ]
+
+  public_configs = [ "//flutter:config" ]
+
+  deps = [
+    ":egl_manager",
+    ":flutter_linux_next_fixtures",
+    "//flutter/fml",
     "//flutter/testing",
   ]
 }

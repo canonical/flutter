@@ -63,7 +63,7 @@ FlutterLinuxEngine::~FlutterLinuxEngine() {
 }
 
 bool FlutterLinuxEngine::Initialize() {
-  egl_ = EGLManager::Create(application_->gpu());
+  egl_ = EGLManager::Create(application_->gpu()->display());
   if (!egl_) {
     return false;
   }

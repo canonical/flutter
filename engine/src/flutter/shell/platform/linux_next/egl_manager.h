@@ -11,7 +11,6 @@
 #include <string>
 
 #include "flutter/fml/macros.h"
-#include "flutter/shell/platform/linux_next/gpu_device.h"
 
 namespace flutter {
 
@@ -21,13 +20,11 @@ namespace flutter {
 // thread.
 class EGLManager {
  public:
-  // Creates the contexts on |gpu|, which must outlive this object. Returns
-  // nullptr on failure.
-  static std::unique_ptr<EGLManager> Create(GpuDevice* gpu);
+  // Creates the contexts on |display|, which must remain initialized for the
+  // lifetime of this object. Returns nullptr on failure.
+  static std::unique_ptr<EGLManager> Create(EGLDisplay display);
 
   ~EGLManager();
-
-  GpuDevice* gpu() const { return gpu_; }
 
   // The GPU renderer, from glGetString.
   const std::string& gl_renderer() const { return gl_renderer_; }
@@ -48,14 +45,14 @@ class EGLManager {
   bool IsRenderContextCurrent() const;
 
  private:
-  explicit EGLManager(GpuDevice* gpu);
+  explicit EGLManager(EGLDisplay display);
 
   bool Initialize();
 
   // Reads the OpenGL renderer and extensions using the render context.
   void QueryGLStrings();
 
-  GpuDevice* gpu_;
+  EGLDisplay display_;
   EGLContext render_context_ = EGL_NO_CONTEXT;
   EGLContext resource_context_ = EGL_NO_CONTEXT;
   std::string gl_renderer_;
