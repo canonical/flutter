@@ -12,11 +12,39 @@
 
 namespace flutter {
 
+namespace {
+
+struct CreateResult {
+  bool done = false;
+  wl_buffer* buffer = nullptr;
+};
+
+void ParamsCreated(void* data,
+                   zwp_linux_buffer_params_v1* params,
+                   wl_buffer* buffer) {
+  auto* result = static_cast<CreateResult*>(data);
+  result->done = true;
+  result->buffer = buffer;
+}
+
+void ParamsFailed(void* data, zwp_linux_buffer_params_v1* params) {
+  static_cast<CreateResult*>(data)->done = true;
+}
+
+const zwp_linux_buffer_params_v1_listener kParamsListener = {
+    .created = ParamsCreated,
+    .failed = ParamsFailed,
+};
+
+}  // namespace
+
 const uint32_t DmabufBuffer::kFormat = DRM_FORMAT_ARGB8888;
 
 std::unique_ptr<DmabufBuffer> DmabufBuffer::Create(
     GpuDevice* gpu,
     EGLManager* egl,
+    wl_display* display,
+    wl_event_queue* queue,
     zwp_linux_dmabuf_v1* dmabuf,
     const std::vector<uint64_t>& modifiers,
     int width,
@@ -24,7 +52,7 @@ std::unique_ptr<DmabufBuffer> DmabufBuffer::Create(
     bool depth_stencil) {
   std::unique_ptr<DmabufBuffer> buffer(
       new DmabufBuffer(gpu, egl, width, height));
-  if (!buffer->Initialize(dmabuf, modifiers, depth_stencil)) {
+  if (!buffer->Initialize(display, queue, dmabuf, modifiers, depth_stencil)) {
     return nullptr;
   }
   return buffer;
@@ -88,7 +116,9 @@ bool DmabufBuffer::Allocate(const std::vector<uint64_t>& modifiers) {
   return true;
 }
 
-bool DmabufBuffer::Initialize(zwp_linux_dmabuf_v1* dmabuf,
+bool DmabufBuffer::Initialize(wl_display* display,
+                              wl_event_queue* queue,
+                              zwp_linux_dmabuf_v1* dmabuf,
                               const std::vector<uint64_t>& modifiers,
                               bool depth_stencil) {
   if (!Allocate(modifiers)) {
@@ -142,8 +172,22 @@ bool DmabufBuffer::Initialize(zwp_linux_dmabuf_v1* dmabuf,
                                    planes[i].offset, planes[i].stride,
                                    modifier_ >> 32, modifier_ & 0xffffffff);
   }
-  SetBuffer(WlBuffer(zwp_linux_buffer_params_v1_create_immed(
-      params.get(), width(), height(), kFormat, 0)));
+  CreateResult result;
+  zwp_linux_buffer_params_v1_add_listener(params.get(), &kParamsListener,
+                                          &result);
+  zwp_linux_buffer_params_v1_create(params.get(), width(), height(), kFormat,
+                                    0);
+  while (!result.done) {
+    if (wl_display_roundtrip_queue(display, queue) < 0) {
+      FML_LOG(ERROR) << "Failed to share buffer with the compositor";
+      return false;
+    }
+  }
+  if (result.buffer == nullptr) {
+    FML_LOG(ERROR) << "Wayland compositor could not import buffer";
+    return false;
+  }
+  SetBuffer(WlBuffer(result.buffer));
 
   return true;
 }

@@ -266,10 +266,10 @@ std::unique_ptr<RenderBuffer> Compositor::AllocateBuffer(int width,
   // Impeller needs a depth/stencil attachment, and Skia may use the stencil.
   constexpr bool kDepthStencil = true;
   if (use_dmabuf_) {
-    std::unique_ptr<RenderBuffer> buffer =
-        DmabufBuffer::Create(gpu_, egl_, dmabuf_wrapper_,
-                             display_->GetModifiers(DmabufBuffer::kFormat),
-                             width, height, kDepthStencil);
+    std::unique_ptr<RenderBuffer> buffer = DmabufBuffer::Create(
+        gpu_, egl_, display_->display(), queue_, dmabuf_wrapper_,
+        display_->GetModifiers(DmabufBuffer::kFormat), width, height,
+        kDepthStencil);
     if (buffer) {
       dmabuf_allocated_ = true;
       return buffer;

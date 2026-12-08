@@ -30,8 +30,9 @@ class DmabufBuffer : public RenderBuffer {
   //
   // |modifiers| are the layouts the compositor supports for kFormat.
   //
-  // The wl_buffer is created using |dmabuf|, so events for it are dispatched
-  // on that object's queue.
+  // The wl_buffer is created using |dmabuf|, which must be on |queue|. Blocks
+  // until the compositor has imported the buffer, returning nullptr if it
+  // can't.
   //
   // If |depth_stencil| is true a depth/stencil attachment is added to the
   // framebuffer.
@@ -42,6 +43,8 @@ class DmabufBuffer : public RenderBuffer {
   static std::unique_ptr<DmabufBuffer> Create(
       GpuDevice* gpu,
       EGLManager* egl,
+      wl_display* display,
+      wl_event_queue* queue,
       zwp_linux_dmabuf_v1* dmabuf,
       const std::vector<uint64_t>& modifiers,
       int width,
@@ -59,7 +62,9 @@ class DmabufBuffer : public RenderBuffer {
  private:
   DmabufBuffer(GpuDevice* gpu, EGLManager* egl, int width, int height);
 
-  bool Initialize(zwp_linux_dmabuf_v1* dmabuf,
+  bool Initialize(wl_display* display,
+                  wl_event_queue* queue,
+                  zwp_linux_dmabuf_v1* dmabuf,
                   const std::vector<uint64_t>& modifiers,
                   bool depth_stencil);
 
