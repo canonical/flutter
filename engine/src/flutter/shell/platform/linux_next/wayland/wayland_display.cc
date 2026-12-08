@@ -33,6 +33,7 @@ constexpr uint32_t kMaxViewporterVersion = 1;
 constexpr uint32_t kMaxFractionalScaleManagerVersion = 1;
 constexpr uint32_t kMaxOutputVersion = 3;
 constexpr uint32_t kMaxSeatVersion = 5;
+constexpr uint32_t kMaxCursorShapeManagerVersion = 1;
 
 // Minimum version of zwp_linux_dmabuf_v1 used, for modifier support.
 constexpr uint32_t kMinDmabufVersion = 3;
@@ -283,7 +284,7 @@ void WaylandDisplay::RegistryGlobal(void* data,
                                 kMaxSeatVersion);
     if (!self->seat_) {
       self->seat_name_ = name;
-      self->seat_ = std::make_unique<WaylandSeat>(std::move(seat));
+      self->seat_ = std::make_unique<WaylandSeat>(self, std::move(seat));
     } else {
       if (wl_seat_get_version(seat.get()) >= WL_SEAT_NAME_SINCE_VERSION) {
         wl_seat_add_listener(seat.get(), &kUnusedSeatListener, nullptr);
@@ -292,6 +293,11 @@ void WaylandDisplay::RegistryGlobal(void* data,
       }
       self->unused_seats_[name] = std::move(seat);
     }
+  } else if (strcmp(interface, wp_cursor_shape_manager_v1_interface.name) ==
+             0) {
+    self->cursor_shape_manager_ = Bind<wp_cursor_shape_manager_v1>(
+        registry, name, &wp_cursor_shape_manager_v1_interface, version,
+        kMaxCursorShapeManagerVersion);
   }
 }
 
