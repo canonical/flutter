@@ -25,17 +25,23 @@ class TextureBuffer : public RenderBuffer {
   // If |vulkan| is set, the texture is in a dmabuf that is also imported into
   // Vulkan.
   //
+  // |gpu| must be the device |egl| renders on, and outlive the buffer.
+  //
   // Must be called with the render context current.
-  static std::unique_ptr<TextureBuffer> Create(EGLManager* egl,
+  static std::unique_ptr<TextureBuffer> Create(GpuDevice* gpu,
+                                               EGLManager* egl,
                                                int width,
                                                int height,
                                                bool depth_stencil,
-                                               VulkanDevice* vulkan = nullptr);
+                                               VulkanDevice* vulkan);
 
   ~TextureBuffer() override;
 
   // The GL texture holding the rendered contents.
   GLuint texture() const { return image_ ? image_->texture() : texture_; }
+
+  // The GPU the buffer was allocated on.
+  GpuDevice* gpu() const { return gpu_; }
 
   // The EGL manager the buffer was allocated with.
   EGLManager* egl_manager() const { return egl(); }
@@ -55,10 +61,11 @@ class TextureBuffer : public RenderBuffer {
   int dmabuf_fd() const override { return image_ ? image_->fd() : -1; }
 
  private:
-  TextureBuffer(EGLManager* egl, int width, int height);
+  TextureBuffer(GpuDevice* gpu, EGLManager* egl, int width, int height);
 
   bool Initialize(bool depth_stencil, VulkanDevice* vulkan);
 
+  GpuDevice* gpu_;
   GLuint texture_ = 0;
   std::unique_ptr<DmabufImage> image_;
 

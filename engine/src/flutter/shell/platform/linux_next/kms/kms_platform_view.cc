@@ -41,14 +41,13 @@ class KmsPlatformView::KmsBuffer : public LinuxPlatformView::Buffer {
   GLenum target() const { return target_; }
   EGLImageKHR image() const { return image_; }
 
-  // Imports the buffer into the GPU used by |egl|, if not done already.
-  // Called with the view's mutex held.
-  bool Import(EGLManager* egl) {
+  // Imports the buffer into |gpu|, which |egl| renders on, if not done
+  // already. Called with the view's mutex held.
+  bool Import(GpuDevice* gpu, EGLManager* egl) {
     if (image_ != EGL_NO_IMAGE_KHR || import_failed_) {
       return !import_failed_;
     }
     import_failed_ = true;
-    GpuDevice* gpu = egl->gpu();
     if (!gpu->supports_dmabuf_import()) {
       FML_LOG(ERROR) << "Unable to show platform view, the GPU doesn't "
                         "support importing dmabufs";
@@ -126,6 +125,7 @@ void KmsPlatformView::OnPresent() {
 }
 
 uint64_t KmsPlatformView::Draw(
+    GpuDevice* gpu,
     EGLManager* egl,
     const PlatformViewGeometry& geometry,
     double scale,
@@ -144,7 +144,7 @@ uint64_t KmsPlatformView::Draw(
              static_cast<int>(std::round(geometry.rect.height)), scale);
 
   auto* buffer = static_cast<KmsBuffer*>(current_);
-  if (buffer == nullptr || !buffer->Import(egl)) {
+  if (buffer == nullptr || !buffer->Import(gpu, egl)) {
     return 0;
   }
 
@@ -156,7 +156,7 @@ uint64_t KmsPlatformView::Draw(
   GLuint texture = 0;
   glGenTextures(1, &texture);
   glBindTexture(target, texture);
-  egl->gpu()->ImageTargetTexture2D(target, buffer->image());
+  gpu->ImageTargetTexture2D(target, buffer->image());
   glBindTexture(target, saved_texture);
   bool drawn = draw(target, texture);
   // The texture is kept until the GPU has finished drawing with it.

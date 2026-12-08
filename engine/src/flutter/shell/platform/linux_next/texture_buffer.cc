@@ -8,20 +8,25 @@
 
 namespace flutter {
 
-std::unique_ptr<TextureBuffer> TextureBuffer::Create(EGLManager* egl,
+std::unique_ptr<TextureBuffer> TextureBuffer::Create(GpuDevice* gpu,
+                                                     EGLManager* egl,
                                                      int width,
                                                      int height,
                                                      bool depth_stencil,
                                                      VulkanDevice* vulkan) {
-  std::unique_ptr<TextureBuffer> buffer(new TextureBuffer(egl, width, height));
+  std::unique_ptr<TextureBuffer> buffer(
+      new TextureBuffer(gpu, egl, width, height));
   if (!buffer->Initialize(depth_stencil, vulkan)) {
     return nullptr;
   }
   return buffer;
 }
 
-TextureBuffer::TextureBuffer(EGLManager* egl, int width, int height)
-    : RenderBuffer(egl, width, height) {}
+TextureBuffer::TextureBuffer(GpuDevice* gpu,
+                             EGLManager* egl,
+                             int width,
+                             int height)
+    : RenderBuffer(egl, width, height), gpu_(gpu) {}
 
 TextureBuffer::~TextureBuffer() {
   if (texture_ != 0 && egl()->IsRenderContextCurrent()) {
@@ -35,9 +40,9 @@ uint64_t TextureBuffer::modifier() const {
 
 bool TextureBuffer::Initialize(bool depth_stencil, VulkanDevice* vulkan) {
   if (vulkan != nullptr) {
-    image_ = DmabufImage::Create(
-        egl(), vulkan, egl()->gpu()->GetRenderModifiers(DmabufImage::kFormat),
-        width(), height());
+    image_ = DmabufImage::Create(gpu_, egl(), vulkan,
+                                 gpu_->GetRenderModifiers(DmabufImage::kFormat),
+                                 width(), height());
     if (!image_) {
       return false;
     }

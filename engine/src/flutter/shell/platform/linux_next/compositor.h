@@ -66,10 +66,14 @@ class Compositor {
   //
   // If |vulkan| is set, backing stores are Vulkan images, unless they can't
   // be shared with OpenGL, in which case vulkan() is nullptr.
-  Compositor(EGLManager* egl,
+  //
+  // |gpu|, |egl|, |display| and |vulkan| must outlive the compositor. |egl|
+  // must render on |gpu|.
+  Compositor(GpuDevice* gpu,
+             EGLManager* egl,
              NativeDisplay* display,
              bool depth_stencil,
-             VulkanDevice* vulkan = nullptr);
+             VulkanDevice* vulkan);
   ~Compositor();
 
   // Registers |view| to have frames for |view_id| presented to it. Called on
@@ -229,6 +233,7 @@ class Compositor {
   // the wait timed out or failed.
   bool WaitForBufferEvents(int timeout_ms);
 
+  GpuDevice* gpu_;
   EGLManager* egl_;
   VulkanDevice* vulkan_;
   // The display if it is a Wayland display, otherwise nullptr.

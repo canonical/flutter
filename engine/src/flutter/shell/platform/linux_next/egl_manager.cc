@@ -4,6 +4,9 @@
 
 #include "flutter/shell/platform/linux_next/egl_manager.h"
 
+#include <EGL/eglext.h>
+#include <GLES2/gl2.h>
+
 #include <cstdio>
 
 #include "flutter/fml/logging.h"
@@ -12,8 +15,11 @@ namespace flutter {
 
 namespace {
 
+// OpenGL ES major versions to try, in order of preference.
+constexpr EGLint kGlesMajorVersions[] = {3, 2};
+
 EGLContext CreateContext(EGLDisplay display, EGLContext share_context) {
-  for (EGLint major_version : {3, 2}) {
+  for (EGLint major_version : kGlesMajorVersions) {
     const EGLint attributes[] = {EGL_CONTEXT_MAJOR_VERSION, major_version,
                                  EGL_NONE};
     EGLContext context =
@@ -27,27 +33,26 @@ EGLContext CreateContext(EGLDisplay display, EGLContext share_context) {
 
 }  // namespace
 
-std::unique_ptr<EGLManager> EGLManager::Create(GpuDevice* gpu) {
-  std::unique_ptr<EGLManager> manager(new EGLManager(gpu));
+std::unique_ptr<EGLManager> EGLManager::Create(EGLDisplay display) {
+  std::unique_ptr<EGLManager> manager(new EGLManager(display));
   if (!manager->Initialize()) {
     return nullptr;
   }
   return manager;
 }
 
-EGLManager::EGLManager(GpuDevice* gpu) : gpu_(gpu) {}
+EGLManager::EGLManager(EGLDisplay display) : display_(display) {}
 
 EGLManager::~EGLManager() {
-  EGLDisplay display = gpu_->display();
-  if (eglGetCurrentContext() == render_context_ ||
-      eglGetCurrentContext() == resource_context_) {
+  EGLContext current = eglGetCurrentContext();
+  if (current == render_context_ || current == resource_context_) {
     ClearCurrent();
   }
   if (resource_context_ != EGL_NO_CONTEXT) {
-    eglDestroyContext(display, resource_context_);
+    eglDestroyContext(display_, resource_context_);
   }
   if (render_context_ != EGL_NO_CONTEXT) {
-    eglDestroyContext(display, render_context_);
+    eglDestroyContext(display_, render_context_);
   }
 }
 
@@ -57,13 +62,13 @@ bool EGLManager::Initialize() {
     return false;
   }
 
-  render_context_ = CreateContext(gpu_->display(), EGL_NO_CONTEXT);
+  render_context_ = CreateContext(display_, EGL_NO_CONTEXT);
   if (render_context_ == EGL_NO_CONTEXT) {
     FML_LOG(ERROR) << "Failed to create EGL context: 0x" << std::hex
                    << eglGetError();
     return false;
   }
-  resource_context_ = CreateContext(gpu_->display(), render_context_);
+  resource_context_ = CreateContext(display_, render_context_);
   if (resource_context_ == EGL_NO_CONTEXT) {
     FML_LOG(ERROR) << "Failed to create EGL resource context: 0x" << std::hex
                    << eglGetError();
@@ -109,17 +114,17 @@ void EGLManager::QueryGLStrings() {
 }
 
 bool EGLManager::MakeRenderContextCurrent() {
-  return eglMakeCurrent(gpu_->display(), EGL_NO_SURFACE, EGL_NO_SURFACE,
+  return eglMakeCurrent(display_, EGL_NO_SURFACE, EGL_NO_SURFACE,
                         render_context_) == EGL_TRUE;
 }
 
 bool EGLManager::MakeResourceContextCurrent() {
-  return eglMakeCurrent(gpu_->display(), EGL_NO_SURFACE, EGL_NO_SURFACE,
+  return eglMakeCurrent(display_, EGL_NO_SURFACE, EGL_NO_SURFACE,
                         resource_context_) == EGL_TRUE;
 }
 
 bool EGLManager::ClearCurrent() {
-  return eglMakeCurrent(gpu_->display(), EGL_NO_SURFACE, EGL_NO_SURFACE,
+  return eglMakeCurrent(display_, EGL_NO_SURFACE, EGL_NO_SURFACE,
                         EGL_NO_CONTEXT) == EGL_TRUE;
 }
 

@@ -148,11 +148,13 @@ void WarnShmFallback(const char* reason) {
 
 }  // namespace
 
-Compositor::Compositor(EGLManager* egl,
+Compositor::Compositor(GpuDevice* gpu,
+                       EGLManager* egl,
                        NativeDisplay* display,
                        bool depth_stencil,
                        VulkanDevice* vulkan)
-    : egl_(egl),
+    : gpu_(gpu),
+      egl_(egl),
       vulkan_(vulkan),
       display_(display->backend() == NativeDisplay::Backend::kWayland
                    ? static_cast<WaylandDisplay*>(display)
@@ -170,7 +172,7 @@ Compositor::Compositor(EGLManager* egl,
 
     if (display_->dmabuf() == nullptr) {
       unsupported_reason = "the Wayland compositor does not support it";
-    } else if (!egl_->gpu()->supports_dmabuf_import()) {
+    } else if (!gpu_->supports_dmabuf_import()) {
       unsupported_reason = "EGL does not support EGL_EXT_image_dma_buf_import";
     } else if (display_->GetModifiers(DmabufBuffer::kFormat).empty()) {
       unsupported_reason = "the Wayland compositor does not support ARGB8888";
@@ -184,11 +186,10 @@ Compositor::Compositor(EGLManager* egl,
   // files. Compositors that synchronize implicitly need the sync files to be
   // added to and read from the dmabufs, which older kernels can't do.
   if (vulkan_ != nullptr &&
-      (unsupported_reason != nullptr ||
-       !egl_->gpu()->supports_dmabuf_modifiers() ||
-       !egl_->gpu()->supports_explicit_sync() ||
+      (unsupported_reason != nullptr || !gpu_->supports_dmabuf_modifiers() ||
+       !gpu_->supports_explicit_sync() ||
        (display_ != nullptr && display_->syncobj_manager() == nullptr &&
-        !egl_->gpu()->SupportsDmabufSyncFiles()))) {
+        !gpu_->SupportsDmabufSyncFiles()))) {
     FML_LOG(WARNING) << "Buffers can't be shared with Vulkan, using OpenGL";
     vulkan_ = nullptr;
   }
@@ -201,8 +202,8 @@ Compositor::Compositor(EGLManager* egl,
       wl_proxy_create_wrapper(display_->dmabuf()));
   wl_proxy_set_queue(reinterpret_cast<wl_proxy*>(dmabuf_wrapper_), queue_);
 
-  explicit_sync_ = display_->syncobj_manager() != nullptr &&
-                   egl_->gpu()->supports_explicit_sync();
+  explicit_sync_ =
+      display_->syncobj_manager() != nullptr && gpu_->supports_explicit_sync();
   FML_DLOG(INFO) << "Using " << (explicit_sync_ ? "explicit" : "implicit")
                  << " synchronization";
 }
@@ -482,7 +483,7 @@ void Compositor::WaitForVulkan(const std::vector<PoolBuffer*>& buffers) {
 }
 
 bool Compositor::GpuWait(int fence) {
-  GpuDevice* gpu = egl_->gpu();
+  GpuDevice* gpu = gpu_;
   if (gpu->WaitSync == nullptr || fence < 0 ||
       !egl_->IsRenderContextCurrent()) {
     return false;
@@ -508,7 +509,7 @@ bool Compositor::GpuWait(int fence) {
 }
 
 void Compositor::SetRenderFences(const std::vector<PoolBuffer*>& buffers) {
-  GpuDevice* gpu = egl_->gpu();
+  GpuDevice* gpu = gpu_;
   EGLSyncKHR sync = EGL_NO_SYNC_KHR;
   if (gpu->CreateSync != nullptr) {
     const EGLint attributes[] = {EGL_SYNC_NATIVE_FENCE_FD_ANDROID,
@@ -574,7 +575,7 @@ PixelRect Compositor::GetPaintBounds(const FlutterLayer* layer,
 bool Compositor::SignalWhenRenderingComplete(
     const std::vector<PoolBuffer*>& buffers,
     const std::vector<Window::SyncPoints>& sync) {
-  GpuDevice* gpu = egl_->gpu();
+  GpuDevice* gpu = gpu_;
   const EGLint attributes[] = {EGL_SYNC_NATIVE_FENCE_FD_ANDROID,
                                EGL_NO_NATIVE_FENCE_FD_ANDROID, EGL_NONE};
   EGLSyncKHR egl_sync = gpu->CreateSync(
@@ -665,7 +666,7 @@ Compositor::PoolBuffer* Compositor::GetBuffer(FlutterViewId view_id,
   new_buffer->buffer = std::move(buffer);
   if (explicit_sync_) {
     new_buffer->timeline =
-        DrmTimeline::Create(egl_->gpu()->drm_fd(), display_->syncobj_manager());
+        DrmTimeline::Create(gpu_->drm_fd(), display_->syncobj_manager());
     if (!new_buffer->timeline) {
       return nullptr;
     }
@@ -679,11 +680,12 @@ std::unique_ptr<RenderBuffer> Compositor::AllocateBuffer(int width,
   // Impeller's Vulkan backend allocates its own depth and stencil buffers.
   bool depth_stencil = depth_stencil_ && vulkan_ == nullptr;
   if (display_ == nullptr) {
-    return TextureBuffer::Create(egl_, width, height, depth_stencil, vulkan_);
+    return TextureBuffer::Create(gpu_, egl_, width, height, depth_stencil,
+                                 vulkan_);
   }
   if (use_dmabuf_) {
     std::unique_ptr<RenderBuffer> buffer =
-        DmabufBuffer::Create(egl_, vulkan_, dmabuf_wrapper_,
+        DmabufBuffer::Create(gpu_, egl_, vulkan_, dmabuf_wrapper_,
                              display_->GetModifiers(DmabufBuffer::kFormat),
                              width, height, depth_stencil);
     if (buffer) {

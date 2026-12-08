@@ -32,8 +32,11 @@ class DmabufImage {
   // If |vulkan| is set, the image is also imported into Vulkan and one of
   // |modifiers| that Vulkan supports is used.
   //
+  // |gpu| must be the device |egl| renders on, and outlive the image.
+  //
   // Must be called with the render context current.
   static std::unique_ptr<DmabufImage> Create(
+      GpuDevice* gpu,
       EGLManager* egl,
       VulkanDevice* vulkan,
       const std::vector<uint64_t>& modifiers,
@@ -64,13 +67,14 @@ class DmabufImage {
   static const uint32_t kFormat;
 
  private:
-  explicit DmabufImage(EGLManager* egl) : egl_(egl) {}
+  DmabufImage(GpuDevice* gpu, EGLManager* egl) : gpu_(gpu), egl_(egl) {}
 
   bool Initialize(VulkanDevice* vulkan,
                   const std::vector<uint64_t>& modifiers,
                   int width,
                   int height);
 
+  GpuDevice* gpu_;
   EGLManager* egl_;
   gbm_bo* bo_ = nullptr;
   fml::UniqueFD fd_;

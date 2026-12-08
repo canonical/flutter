@@ -1116,7 +1116,7 @@ X11Window::CreateBuffer(TextureBuffer* source, int width, int height) {
 
 std::unique_ptr<X11Window::Buffer>
 X11Window::CreateDri3Buffer(TextureBuffer* source, int width, int height) {
-  GpuDevice* gpu = source->egl_manager()->gpu();
+  GpuDevice* gpu = source->gpu();
   if (!gpu->supports_dmabuf_import()) {
     return nullptr;
   }
@@ -1250,8 +1250,9 @@ bool X11Window::CopyToBuffer(TextureBuffer* texture, Buffer* buffer) {
   // byte order (BGRA).
   if (staging_ == nullptr || staging_->width() != buffer->width ||
       staging_->height() != buffer->height) {
-    staging_ = TextureBuffer::Create(texture->egl_manager(), buffer->width,
-                                     buffer->height, false);
+    staging_ =
+        TextureBuffer::Create(texture->gpu(), texture->egl_manager(),
+                              buffer->width, buffer->height, false, nullptr);
     if (staging_ == nullptr) {
       return false;
     }

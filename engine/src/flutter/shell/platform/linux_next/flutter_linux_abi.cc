@@ -286,7 +286,7 @@ void flutter_linux_engine_get_rendering_info(FlutterLinuxEngine* engine,
   result.renderer = e->IsImpellerEnabled() ? FLUTTER_LINUX_RENDERER_IMPELLER
                                            : FLUTTER_LINUX_RENDERER_SKIA;
   result.graphics_api = FLUTTER_LINUX_GRAPHICS_API_OPENGL_ES;
-  result.gpu_device = egl->gpu()->path().c_str();
+  result.gpu_device = e->application()->gpu()->path().c_str();
   result.gl_vendor = egl->gl_vendor().c_str();
   result.gl_renderer = egl->gl_renderer().c_str();
   result.gl_version = egl->gl_version().c_str();
@@ -520,7 +520,7 @@ int64_t flutter_linux_engine_register_dmabuf_texture(
   flutter::FlutterLinuxEngine* e = ToEngine(engine);
   return e->texture_registrar()->RegisterTexture(
       std::make_unique<flutter::DmabufTexture>(
-          e->egl(),
+          e->application()->gpu(), e->egl(),
           [notify = std::move(notify), callback, user_data](
               size_t width,
               size_t height) -> std::optional<flutter::DmabufFrame> {

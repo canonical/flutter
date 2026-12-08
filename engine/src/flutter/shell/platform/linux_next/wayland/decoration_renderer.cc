@@ -157,21 +157,22 @@ GLuint CompileShader(GLenum type, const char* source) {
 std::unique_ptr<DecorationRenderer> DecorationRenderer::Create(
     GpuDevice* gpu,
     WaylandDisplay* display) {
-  std::unique_ptr<EGLManager> egl = EGLManager::Create(gpu);
+  std::unique_ptr<EGLManager> egl = EGLManager::Create(gpu->display());
   if (!egl) {
     return nullptr;
   }
   std::unique_ptr<DecorationRenderer> renderer(
-      new DecorationRenderer(display, std::move(egl)));
+      new DecorationRenderer(gpu, display, std::move(egl)));
   if (!renderer->Initialize()) {
     return nullptr;
   }
   return renderer;
 }
 
-DecorationRenderer::DecorationRenderer(WaylandDisplay* display,
+DecorationRenderer::DecorationRenderer(GpuDevice* gpu,
+                                       WaylandDisplay* display,
                                        std::unique_ptr<EGLManager> egl)
-    : display_(display), egl_(std::move(egl)) {}
+    : gpu_(gpu), display_(display), egl_(std::move(egl)) {}
 
 DecorationRenderer::~DecorationRenderer() {
   if (MakeCurrent()) {
@@ -190,7 +191,7 @@ DecorationRenderer::~DecorationRenderer() {
 
 bool DecorationRenderer::Initialize() {
   use_dmabuf_ = display_->dmabuf() != nullptr &&
-                egl_->gpu()->supports_dmabuf_import() &&
+                gpu_->supports_dmabuf_import() &&
                 !display_->GetModifiers(DmabufBuffer::kFormat).empty();
 
   if (!MakeCurrent()) {
@@ -283,7 +284,7 @@ std::unique_ptr<RenderBuffer> DecorationRenderer::CreateBuffer(int width,
   }
   if (use_dmabuf_) {
     std::unique_ptr<RenderBuffer> buffer = DmabufBuffer::Create(
-        egl_.get(), nullptr, display_->dmabuf(),
+        gpu_, egl_.get(), nullptr, display_->dmabuf(),
         display_->GetModifiers(DmabufBuffer::kFormat), width, height, false);
     if (buffer) {
       return buffer;

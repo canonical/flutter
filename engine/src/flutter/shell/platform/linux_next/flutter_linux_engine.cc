@@ -170,7 +170,7 @@ bool FlutterLinuxEngine::Initialize() {
     fml::icu::InitializeICU(properties_.icu_data_path.string());
   }
 
-  egl_ = EGLManager::Create(application_->gpu());
+  egl_ = EGLManager::Create(application_->gpu()->display());
   if (!egl_) {
     return false;
   }
@@ -178,7 +178,7 @@ bool FlutterLinuxEngine::Initialize() {
   // Only Impeller can render with Vulkan.
   bool impeller = IsImpellerEnabled();
   compositor_ = std::make_unique<Compositor>(
-      egl_.get(), application_->display(), impeller,
+      application_->gpu(), egl_.get(), application_->display(), impeller,
       impeller ? application_->vulkan() : nullptr);
   texture_registrar_ = std::make_unique<TextureRegistrar>(this);
   platform_view_manager_ =

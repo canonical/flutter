@@ -15,12 +15,13 @@ namespace flutter {
 const uint32_t DmabufImage::kFormat = DRM_FORMAT_ARGB8888;
 
 std::unique_ptr<DmabufImage> DmabufImage::Create(
+    GpuDevice* gpu,
     EGLManager* egl,
     VulkanDevice* vulkan,
     const std::vector<uint64_t>& modifiers,
     int width,
     int height) {
-  std::unique_ptr<DmabufImage> image(new DmabufImage(egl));
+  std::unique_ptr<DmabufImage> image(new DmabufImage(gpu, egl));
   if (!image->Initialize(vulkan, modifiers, width, height)) {
     return nullptr;
   }
@@ -33,7 +34,7 @@ DmabufImage::~DmabufImage() {
     glDeleteTextures(1, &texture_);
   }
   if (image_ != EGL_NO_IMAGE_KHR) {
-    egl_->gpu()->DestroyImage(egl_->gpu()->display(), image_);
+    gpu_->DestroyImage(gpu_->display(), image_);
   }
   if (bo_ != nullptr) {
     gbm_bo_destroy(bo_);
@@ -44,7 +45,7 @@ bool DmabufImage::Initialize(VulkanDevice* vulkan,
                              const std::vector<uint64_t>& modifiers,
                              int width,
                              int height) {
-  GpuDevice* gpu = egl_->gpu();
+  GpuDevice* gpu = gpu_;
 
   std::vector<uint64_t> explicit_modifiers;
   bool allow_implicit = false;

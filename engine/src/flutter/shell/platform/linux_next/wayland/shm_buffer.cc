@@ -4,6 +4,7 @@
 
 #include "flutter/shell/platform/linux_next/wayland/shm_buffer.h"
 
+#include <GLES2/gl2ext.h>
 #include <drm_fourcc.h>
 #include <sys/mman.h>
 #include <unistd.h>

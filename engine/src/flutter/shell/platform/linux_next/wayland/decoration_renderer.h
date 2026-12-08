@@ -112,13 +112,16 @@ class DecorationRenderer {
   TitleRenderer* title_renderer() { return &title_renderer_; }
 
  private:
-  DecorationRenderer(WaylandDisplay* display, std::unique_ptr<EGLManager> egl);
+  DecorationRenderer(GpuDevice* gpu,
+                     WaylandDisplay* display,
+                     std::unique_ptr<EGLManager> egl);
 
   bool Initialize();
 
   // Uploads |image| to |title_texture_| if it isn't there already.
   void UploadTitle(const std::shared_ptr<const AlphaImage>& image);
 
+  GpuDevice* gpu_;
   WaylandDisplay* display_;
   std::unique_ptr<EGLManager> egl_;
   bool use_dmabuf_ = false;

@@ -40,7 +40,10 @@ class KmsPlatformView : public LinuxPlatformView {
   //
   // Returns the serial of the buffer drawn, which must be passed to EndUse
   // once the GPU has finished drawing it, or zero if nothing was drawn.
-  uint64_t Draw(EGLManager* egl,
+  //
+  // |egl| must render on |gpu|.
+  uint64_t Draw(GpuDevice* gpu,
+                EGLManager* egl,
                 const PlatformViewGeometry& geometry,
                 double scale,
                 const std::function<bool(GLenum target, GLuint texture)>& draw);

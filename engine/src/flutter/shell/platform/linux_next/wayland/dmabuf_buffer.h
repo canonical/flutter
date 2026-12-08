@@ -38,8 +38,11 @@ class DmabufBuffer : public RenderBuffer {
   //
   // If |vulkan| is set, the buffer is also imported into Vulkan.
   //
+  // |gpu| must be the device |egl| renders on, and outlive the buffer.
+  //
   // Must be called with the render context current.
   static std::unique_ptr<DmabufBuffer> Create(
+      GpuDevice* gpu,
       EGLManager* egl,
       VulkanDevice* vulkan,
       zwp_linux_dmabuf_v1* dmabuf,
@@ -67,13 +70,14 @@ class DmabufBuffer : public RenderBuffer {
   static const uint32_t kFormat;
 
  private:
-  DmabufBuffer(EGLManager* egl, int width, int height);
+  DmabufBuffer(GpuDevice* gpu, EGLManager* egl, int width, int height);
 
   bool Initialize(VulkanDevice* vulkan,
                   zwp_linux_dmabuf_v1* dmabuf,
                   const std::vector<uint64_t>& modifiers,
                   bool depth_stencil);
 
+  GpuDevice* gpu_;
   std::unique_ptr<DmabufImage> image_;
 
   FML_DISALLOW_COPY_AND_ASSIGN(DmabufBuffer);

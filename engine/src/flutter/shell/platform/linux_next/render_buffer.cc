@@ -4,6 +4,8 @@
 
 #include "flutter/shell/platform/linux_next/render_buffer.h"
 
+#include <GLES2/gl2ext.h>
+
 #include "flutter/fml/logging.h"
 
 namespace flutter {

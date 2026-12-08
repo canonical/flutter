@@ -14,6 +14,7 @@
 #include "flutter/fml/macros.h"
 #include "flutter/shell/platform/embedder/embedder.h"
 #include "flutter/shell/platform/linux_next/egl_manager.h"
+#include "flutter/shell/platform/linux_next/gpu_device.h"
 
 namespace flutter {
 
@@ -165,7 +166,8 @@ class DmabufTexture : public ExternalTexture {
   using Callback =
       std::function<std::optional<DmabufFrame>(size_t width, size_t height)>;
 
-  DmabufTexture(EGLManager* egl, Callback callback);
+  // |gpu| must be the device |egl| renders on.
+  DmabufTexture(GpuDevice* gpu, EGLManager* egl, Callback callback);
   ~DmabufTexture() override;
 
   // |ExternalTexture|
@@ -174,6 +176,7 @@ class DmabufTexture : public ExternalTexture {
                 FlutterOpenGLTexture* texture) override;
 
  private:
+  GpuDevice* gpu_;
   EGLManager* egl_;
   Callback callback_;
 

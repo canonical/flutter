@@ -13,6 +13,7 @@ namespace flutter {
 const uint32_t DmabufBuffer::kFormat = DRM_FORMAT_ARGB8888;
 
 std::unique_ptr<DmabufBuffer> DmabufBuffer::Create(
+    GpuDevice* gpu,
     EGLManager* egl,
     VulkanDevice* vulkan,
     zwp_linux_dmabuf_v1* dmabuf,
@@ -20,15 +21,19 @@ std::unique_ptr<DmabufBuffer> DmabufBuffer::Create(
     int width,
     int height,
     bool depth_stencil) {
-  std::unique_ptr<DmabufBuffer> buffer(new DmabufBuffer(egl, width, height));
+  std::unique_ptr<DmabufBuffer> buffer(
+      new DmabufBuffer(gpu, egl, width, height));
   if (!buffer->Initialize(vulkan, dmabuf, modifiers, depth_stencil)) {
     return nullptr;
   }
   return buffer;
 }
 
-DmabufBuffer::DmabufBuffer(EGLManager* egl, int width, int height)
-    : RenderBuffer(egl, width, height) {}
+DmabufBuffer::DmabufBuffer(GpuDevice* gpu,
+                           EGLManager* egl,
+                           int width,
+                           int height)
+    : RenderBuffer(egl, width, height), gpu_(gpu) {}
 
 DmabufBuffer::~DmabufBuffer() = default;
 
@@ -43,14 +48,14 @@ bool DmabufBuffer::Initialize(VulkanDevice* vulkan,
   // DRM_FORMAT_MOD_INVALID, as using an unsupported modifier is a protocol
   // error.
   std::vector<uint64_t> usable_modifiers;
-  if (egl()->gpu()->supports_dmabuf_modifiers()) {
+  if (gpu_->supports_dmabuf_modifiers()) {
     usable_modifiers = modifiers;
   } else if (std::find(modifiers.begin(), modifiers.end(),
                        DRM_FORMAT_MOD_INVALID) != modifiers.end()) {
     usable_modifiers = {DRM_FORMAT_MOD_INVALID};
   }
-  image_ =
-      DmabufImage::Create(egl(), vulkan, usable_modifiers, width(), height());
+  image_ = DmabufImage::Create(gpu_, egl(), vulkan, usable_modifiers, width(),
+                               height());
   if (!image_) {
     return false;
   }

@@ -5,6 +5,7 @@
 #ifndef FLUTTER_SHELL_PLATFORM_LINUX_NEXT_RENDER_BUFFER_H_
 #define FLUTTER_SHELL_PLATFORM_LINUX_NEXT_RENDER_BUFFER_H_
 
+#include <GLES2/gl2.h>
 #include <vulkan/vulkan.h>
 
 #include <atomic>

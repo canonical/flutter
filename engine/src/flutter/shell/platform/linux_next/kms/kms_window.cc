@@ -203,7 +203,7 @@ void KmsWindow::Present(RenderBuffer* buffer,
   for (ViewUse& use : DrawLayers(target, source, layers)) {
     target->view_uses.push_back(std::move(use));
   }
-  target->fence = CreateFence(source->egl_manager()->gpu());
+  target->fence = CreateFence(source->gpu());
   if (!target->fence.is_valid()) {
     // The display reads the buffer without synchronizing with this context.
     glFinish();
@@ -251,7 +251,7 @@ std::vector<KmsWindow::ViewUse> KmsWindow::DrawLayers(
           std::static_pointer_cast<KmsPlatformView>(layer.platform_view);
       const PlatformViewGeometry& geometry = layer.geometry;
       uint64_t serial = view->Draw(
-          source->egl_manager(), geometry, scale(),
+          source->gpu(), source->egl_manager(), geometry, scale(),
           [&](GLenum texture_target, GLuint texture) {
             return blitter_->DrawLayer(
                 texture_target, texture, target->framebuffer, width, height,
@@ -321,7 +321,7 @@ KmsWindow::Buffer* KmsWindow::AcquireBuffer(TextureBuffer* source) {
 
 std::unique_ptr<KmsWindow::Buffer> KmsWindow::CreateBuffer(
     TextureBuffer* source) {
-  GpuDevice* gpu = source->egl_manager()->gpu();
+  GpuDevice* gpu = source->gpu();
   if (!gpu->supports_dmabuf_import()) {
     if (!reported_error_) {
       FML_LOG(ERROR) << "The GPU can't import buffers for the display";

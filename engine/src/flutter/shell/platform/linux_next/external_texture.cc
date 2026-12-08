@@ -41,6 +41,7 @@ void SetTextureParameters(GLenum target) {
 
 // A dmabuf frame imported into GL, and freed when the engine is done with it.
 struct ImportedFrame {
+  GpuDevice* gpu;
   EGLManager* egl;
   EGLImageKHR image = EGL_NO_IMAGE_KHR;
   GLuint texture = 0;
@@ -65,7 +66,7 @@ struct ImportedFrame {
       }
     }
     if (image != EGL_NO_IMAGE_KHR) {
-      egl->gpu()->DestroyImage(egl->gpu()->display(), image);
+      gpu->DestroyImage(gpu->display(), image);
     }
     Release(release);
   }
@@ -242,8 +243,8 @@ bool PixelBufferTexture::Upload(const PixelBufferFrame& frame) {
   return true;
 }
 
-DmabufTexture::DmabufTexture(EGLManager* egl, Callback callback)
-    : egl_(egl), callback_(std::move(callback)) {}
+DmabufTexture::DmabufTexture(GpuDevice* gpu, EGLManager* egl, Callback callback)
+    : gpu_(gpu), egl_(egl), callback_(std::move(callback)) {}
 
 DmabufTexture::~DmabufTexture() = default;
 
@@ -257,10 +258,11 @@ bool DmabufTexture::Populate(size_t width,
 
   // Released if the frame isn't passed to the engine.
   auto imported = std::make_unique<ImportedFrame>();
+  imported->gpu = gpu_;
   imported->egl = egl_;
   imported->release = std::move(frame->release);
 
-  GpuDevice* gpu = egl_->gpu();
+  GpuDevice* gpu = gpu_;
   if (!gpu->supports_dmabuf_import()) {
     FML_LOG(ERROR) << "Unable to show dmabuf texture, the GPU doesn't support "
                       "importing dmabufs";

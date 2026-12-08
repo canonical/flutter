@@ -63,6 +63,28 @@ config("vulkan_headers") {
   defines = [ "VK_NO_PROTOTYPES" ]
 }
 
+# Separate from the other sources so it can be tested with a mock EGL.
+source_set("egl_manager") {
+  visibility = [
+    ":flutter_linux_next_egl_unittests",
+    ":flutter_linux_sources",
+  ]
+
+  sources = [
+    "egl_manager.cc",
+    "egl_manager.h",
+  ]
+
+  configs += [
+    "//flutter/shell/platform/linux_next/config:egl",
+    "//flutter/shell/platform/linux_next/config:glesv2",
+  ]
+
+  public_configs = [ ":no_x11" ]
+
+  deps = [ "//flutter/fml" ]
+}
+
 source_set("flutter_linux_sources") {
   public = [
     "accessible_view.h",
@@ -74,7 +96,6 @@ source_set("flutter_linux_sources") {
     "dbus/dbus_connection.h",
     "dbus/dbus_message.h",
     "dmabuf_image.h",
-    "egl_manager.h",
     "event_loop.h",
     "external_texture.h",
     "flutter_linux_engine.h",
@@ -137,7 +158,6 @@ source_set("flutter_linux_sources") {
     "dbus/dbus_message.cc",
     "desktop_settings.cc",
     "dmabuf_image.cc",
-    "egl_manager.cc",
     "event_loop.cc",
     "external_texture.cc",
     "flutter_linux_abi.cc",
@@ -217,6 +237,7 @@ source_set("flutter_linux_sources") {
   ]
 
   public_deps = [
+    ":egl_manager",
     ":flutter_linux_headers",
     "//flutter/fml",
     "//flutter/shell/platform/common:common_cpp_enums",
@@ -327,6 +348,25 @@ executable("flutter_linux_next_unittests") {
     "//flutter/shell/platform/common:common_cpp_json",
     "//flutter/shell/platform/common/client_wrapper:channels",
     "//flutter/shell/platform/embedder:embedder_as_internal_library",
+    "//flutter/testing",
+  ]
+}
+
+executable("flutter_linux_next_egl_unittests") {
+  testonly = true
+
+  sources = [
+    "egl_manager_unittests.cc",
+    "testing/mock_egl.cc",
+    "testing/mock_egl.h",
+  ]
+
+  public_configs = [ "//flutter:config" ]
+
+  deps = [
+    ":egl_manager",
+    ":flutter_linux_next_fixtures",
+    "//flutter/fml",
     "//flutter/testing",
   ]
 }
