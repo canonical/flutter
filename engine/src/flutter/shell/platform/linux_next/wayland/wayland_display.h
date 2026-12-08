@@ -50,7 +50,8 @@ class WaylandDisplay : public NativeDisplay {
   //
   // |event_loop| is the loop the display is dispatched from, and must
   // outlive it.
-  static std::unique_ptr<WaylandDisplay> Create(EventLoop* event_loop);
+  static std::unique_ptr<WaylandDisplay> Create(EventLoop* event_loop,
+                                                FlutterLinuxResult* result);
 
   ~WaylandDisplay() override;
 
@@ -159,7 +160,7 @@ class WaylandDisplay : public NativeDisplay {
 
   // Binds globals and queries buffer formats. Returns false if a required
   // feature is missing.
-  bool Initialize();
+  FlutterLinuxResult Initialize();
 
   // Handles a failure of the connection.
   void HandleError();

@@ -5,9 +5,11 @@
 #include "flutter/generated_plugin_registrant.h"
 
 int main(int argc, char** argv) {
-  auto application = flutter::FlutterDesktopApplication::create();
+  flutter::FlutterDesktopResult result;
+  auto application = flutter::FlutterDesktopApplication::create(&result);
   if (!application) {
-    std::cerr << "Failed to connect to Wayland compositor\n";
+    std::cerr << "Failed to create Flutter application: "
+              << flutter::to_string(result) << "\n";
     return 1;
   }
 
@@ -20,22 +22,26 @@ int main(int argc, char** argv) {
 
   application->set_application_id(APPLICATION_ID);
 
-  auto engine = flutter::FlutterDesktopEngine::create(application, properties);
+  auto engine =
+      flutter::FlutterDesktopEngine::create(application, properties, &result);
   if (!engine) {
-    std::cerr << "Failed to create Flutter engine\n";
+    std::cerr << "Failed to create Flutter engine: "
+              << flutter::to_string(result) << "\n";
     return 1;
   }
   RegisterPlugins(*engine);
 
-  auto view = flutter::FlutterDesktopView::create(engine, 900, 720);
+  auto view = flutter::FlutterDesktopView::create(engine, 900, 720, &result);
   if (!view) {
-    std::cerr << "Failed to create Flutter view\n";
+    std::cerr << "Failed to create Flutter view: " << flutter::to_string(result)
+              << "\n";
     return 1;
   }
   view->set_title(WINDOW_TITLE);
 
-  if (!engine->run()) {
-    std::cerr << "Failed to run Flutter engine\n";
+  if (!engine->run(&result)) {
+    std::cerr << "Failed to run Flutter engine: " << flutter::to_string(result)
+              << "\n";
     return 1;
   }
 

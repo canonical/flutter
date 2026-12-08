@@ -162,9 +162,12 @@ struct _FlutterLinuxMessageResponse {
   uint64_t id;
 };
 
-FlutterLinuxApplication* flutter_linux_application_new(void) {
-  return reinterpret_cast<FlutterLinuxApplication*>(
-      flutter::FlutterLinuxApplication::Create().release());
+FlutterLinuxResult flutter_linux_application_new(
+    FlutterLinuxApplication** application) {
+  FlutterLinuxResult result;
+  *application = reinterpret_cast<FlutterLinuxApplication*>(
+      flutter::FlutterLinuxApplication::Create(&result).release());
+  return result;
 }
 
 void flutter_linux_application_free(FlutterLinuxApplication* application) {
@@ -234,9 +237,10 @@ void flutter_linux_application_get_wayland_protocol(
   *version = protocol.version;
 }
 
-FlutterLinuxEngine* flutter_linux_engine_new(
+FlutterLinuxResult flutter_linux_engine_new(
     FlutterLinuxApplication* application,
-    const FlutterLinuxEngineProperties* properties) {
+    const FlutterLinuxEngineProperties* properties,
+    FlutterLinuxEngine** engine) {
   flutter::FlutterLinuxEngine::Properties engine_properties;
   engine_properties.assets_path = ResolvePath(properties->assets_path);
   engine_properties.icu_data_path = ResolvePath(properties->icu_data_path);
@@ -250,17 +254,19 @@ FlutterLinuxEngine* flutter_linux_engine_new(
         properties->dart_entrypoint_argv[i]);
   }
 
-  return reinterpret_cast<FlutterLinuxEngine*>(
+  FlutterLinuxResult result;
+  *engine = reinterpret_cast<FlutterLinuxEngine*>(
       flutter::FlutterLinuxEngine::Create(ToApplication(application),
-                                          std::move(engine_properties))
+                                          std::move(engine_properties), &result)
           .release());
+  return result;
 }
 
 void flutter_linux_engine_free(FlutterLinuxEngine* engine) {
   delete ToEngine(engine);
 }
 
-bool flutter_linux_engine_run(FlutterLinuxEngine* engine) {
+FlutterLinuxResult flutter_linux_engine_run(FlutterLinuxEngine* engine) {
   return ToEngine(engine)->Run();
 }
 
@@ -322,11 +328,14 @@ void flutter_linux_engine_get_rendering_info(FlutterLinuxEngine* engine,
   info->struct_size = size;
 }
 
-FlutterLinuxView* flutter_linux_view_new(FlutterLinuxEngine* engine,
-                                         int width,
-                                         int height) {
-  return reinterpret_cast<FlutterLinuxView*>(
-      ToEngine(engine)->CreateView(width, height).release());
+FlutterLinuxResult flutter_linux_view_new(FlutterLinuxEngine* engine,
+                                          int width,
+                                          int height,
+                                          FlutterLinuxView** view) {
+  FlutterLinuxResult result;
+  *view = reinterpret_cast<FlutterLinuxView*>(
+      ToEngine(engine)->CreateView(width, height, &result).release());
+  return result;
 }
 
 void flutter_linux_view_free(FlutterLinuxView* view_handle) {

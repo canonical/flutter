@@ -17,6 +17,7 @@
 #include "flutter/shell/platform/linux_next/clipboard.h"
 #include "flutter/shell/platform/linux_next/event_loop.h"
 #include "flutter/shell/platform/linux_next/platform_view.h"
+#include "flutter/shell/platform/linux_next/public/flutter_linux_result.h"
 #include "flutter/shell/platform/linux_next/window.h"
 
 namespace flutter {
@@ -60,11 +61,12 @@ class NativeDisplay : public EventLoop::Source {
   // used if WAYLAND_DISPLAY is set, otherwise X11 if DISPLAY is set, otherwise
   // the screen is used directly with KMS. The FLUTTER_LINUX_BACKEND environment
   // variable may be set to "wayland", "x11" or "kms" to choose one. Returns
-  // nullptr if unable to connect.
+  // nullptr if unable to connect. Sets |result| to the result.
   //
   // |event_loop| is the loop the display is dispatched from, and must
   // outlive it.
-  static std::unique_ptr<NativeDisplay> Create(EventLoop* event_loop);
+  static std::unique_ptr<NativeDisplay> Create(EventLoop* event_loop,
+                                               FlutterLinuxResult* result);
 
   ~NativeDisplay() override = default;
 

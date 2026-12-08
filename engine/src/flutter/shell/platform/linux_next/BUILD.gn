@@ -21,6 +21,7 @@ group("linux_next") {
 _public_headers = [
   "public/flutter_linux.h",
   "public/flutter_linux_abi.h",
+  "public/flutter_linux_result.h",
 ]
 
 # The public headers are a separate source set since client code is allowed to

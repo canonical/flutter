@@ -14,6 +14,7 @@
 #include "flutter/shell/platform/linux_next/event_loop.h"
 #include "flutter/shell/platform/linux_next/gpu_device.h"
 #include "flutter/shell/platform/linux_next/native_display.h"
+#include "flutter/shell/platform/linux_next/public/flutter_linux_result.h"
 #include "flutter/shell/platform/linux_next/vulkan_device.h"
 
 namespace flutter {
@@ -29,8 +30,9 @@ class DecorationRenderer;
 class FlutterLinuxApplication {
  public:
   // Connects to the display server and opens the GPU it uses. Returns
-  // nullptr if the display server or GPU are unavailable.
-  static std::unique_ptr<FlutterLinuxApplication> Create();
+  // nullptr on failure. Sets |result| to the result.
+  static std::unique_ptr<FlutterLinuxApplication> Create(
+      FlutterLinuxResult* result);
 
   ~FlutterLinuxApplication();
 
@@ -78,7 +80,7 @@ class FlutterLinuxApplication {
  private:
   FlutterLinuxApplication() = default;
 
-  bool Initialize();
+  FlutterLinuxResult Initialize();
 
   std::unique_ptr<EventLoop> event_loop_;
   std::unique_ptr<NativeDisplay> display_;

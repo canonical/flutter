@@ -24,18 +24,20 @@ bool IsSet(const char* name) {
 
 }  // namespace
 
-std::unique_ptr<NativeDisplay> NativeDisplay::Create(EventLoop* event_loop) {
+std::unique_ptr<NativeDisplay> NativeDisplay::Create(
+    EventLoop* event_loop,
+    FlutterLinuxResult* result) {
   const char* backend = getenv("FLUTTER_LINUX_BACKEND");
   if (backend != nullptr && backend[0] != '\0') {
     std::string_view name(backend);
     if (name == "wayland") {
-      return WaylandDisplay::Create(event_loop);
+      return WaylandDisplay::Create(event_loop, result);
     }
     if (name == "x11") {
-      return X11Display::Create(event_loop);
+      return X11Display::Create(event_loop, result);
     }
     if (name == "kms") {
-      return KmsDisplay::Create(event_loop);
+      return KmsDisplay::Create(event_loop, result);
     }
     FML_LOG(WARNING) << "Unknown FLUTTER_LINUX_BACKEND \"" << name
                      << "\", expected \"wayland\", \"x11\" or \"kms\"";
@@ -44,16 +46,17 @@ std::unique_ptr<NativeDisplay> NativeDisplay::Create(EventLoop* event_loop) {
   // The Wayland library connects to "wayland-0" when WAYLAND_DISPLAY isn't
   // set, which would find a compositor running on another virtual terminal.
   if (IsSet("WAYLAND_DISPLAY") || IsSet("WAYLAND_SOCKET")) {
-    std::unique_ptr<NativeDisplay> display = WaylandDisplay::Create(event_loop);
+    std::unique_ptr<NativeDisplay> display =
+        WaylandDisplay::Create(event_loop, result);
     if (display != nullptr) {
       return display;
     }
   }
   if (IsSet("DISPLAY")) {
-    return X11Display::Create(event_loop);
+    return X11Display::Create(event_loop, result);
   }
   // Without a display server, show the application on the screen directly.
-  return KmsDisplay::Create(event_loop);
+  return KmsDisplay::Create(event_loop, result);
 }
 
 void NativeDisplay::AddOutputObserver(OutputObserver* observer) {

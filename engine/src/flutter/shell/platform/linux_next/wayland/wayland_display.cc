@@ -106,20 +106,24 @@ const zwp_linux_dmabuf_feedback_v1_listener WaylandDisplay::kFeedbackListener =
         .tranche_flags = FeedbackTrancheFlags,
 };
 
-std::unique_ptr<WaylandDisplay> WaylandDisplay::Create(EventLoop* event_loop) {
+std::unique_ptr<WaylandDisplay> WaylandDisplay::Create(
+    EventLoop* event_loop,
+    FlutterLinuxResult* result) {
   wl_display* display = wl_display_connect(nullptr);
   if (display == nullptr) {
     FML_LOG(ERROR) << "Failed to connect to Wayland compositor: "
                    << strerror(errno);
+    *result = kFlutterLinuxResultNoDisplay;
     return nullptr;
   }
 
-  std::unique_ptr<WaylandDisplay> result(
+  std::unique_ptr<WaylandDisplay> wayland_display(
       new WaylandDisplay(display, event_loop));
-  if (!result->Initialize()) {
+  *result = wayland_display->Initialize();
+  if (*result != kFlutterLinuxResultSuccess) {
     return nullptr;
   }
-  return result;
+  return wayland_display;
 }
 
 WaylandDisplay::WaylandDisplay(wl_display* display, EventLoop* event_loop)
@@ -203,26 +207,26 @@ WaylandDisplay::~WaylandDisplay() {
   wl_display_disconnect(display_);
 }
 
-bool WaylandDisplay::Initialize() {
+FlutterLinuxResult WaylandDisplay::Initialize() {
   registry_ = wl_display_get_registry(display_);
   wl_registry_add_listener(registry_, &kRegistryListener, this);
   if (wl_display_roundtrip(display_) < 0) {
     FML_LOG(ERROR) << "Failed to get Wayland globals";
-    return false;
+    return kFlutterLinuxResultFailed;
   }
 
   if (compositor_ == nullptr) {
     FML_LOG(ERROR) << "Wayland compositor does not support wl_compositor v"
                    << kMinCompositorVersion;
-    return false;
+    return kFlutterLinuxResultUnsupportedDisplay;
   }
   if (wm_base_ == nullptr) {
     FML_LOG(ERROR) << "Wayland compositor does not support xdg_wm_base";
-    return false;
+    return kFlutterLinuxResultUnsupportedDisplay;
   }
   if (shm_ == nullptr) {
     FML_LOG(ERROR) << "Wayland compositor does not support wl_shm";
-    return false;
+    return kFlutterLinuxResultUnsupportedDisplay;
   }
   if (wl_seat_ != nullptr) {
     seat_ = std::make_unique<WaylandSeat>(wl_seat_, cursor_shape_manager_,
@@ -246,17 +250,17 @@ bool WaylandDisplay::Initialize() {
       zwp_linux_dmabuf_v1_add_listener(dmabuf_, &kDmabufListener, this);
     }
   }
-  int result = wl_display_roundtrip(display_);
+  int roundtrip_result = wl_display_roundtrip(display_);
   if (feedback != nullptr) {
     zwp_linux_dmabuf_feedback_v1_destroy(feedback);
   }
   format_table_.clear();
-  if (result < 0) {
+  if (roundtrip_result < 0) {
     FML_LOG(ERROR) << "Failed to get Wayland buffer formats and outputs";
-    return false;
+    return kFlutterLinuxResultFailed;
   }
 
-  return true;
+  return kFlutterLinuxResultSuccess;
 }
 
 std::vector<uint64_t> WaylandDisplay::GetModifiers(uint32_t format) const {

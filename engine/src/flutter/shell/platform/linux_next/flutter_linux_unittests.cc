@@ -49,18 +49,22 @@ TEST(FlutterLinuxTest, CreateApplicationWithoutDisplayServerFails) {
       "WAYLAND_DISPLAY", "flutter-linux-test-no-such-display");
   ScopedEnvironmentVariable x11_display("DISPLAY", ":flutter-linux-test");
 
+  FlutterDesktopResult result = FlutterDesktopResult::kSuccess;
   std::shared_ptr<FlutterDesktopApplication> application =
-      FlutterDesktopApplication::create();
+      FlutterDesktopApplication::create(&result);
   EXPECT_EQ(application, nullptr);
+  EXPECT_EQ(result, FlutterDesktopResult::kNoDisplay);
 }
 
 TEST(FlutterLinuxTest, CreateApplicationWithoutX11ServerFails) {
   ScopedEnvironmentVariable backend("FLUTTER_LINUX_BACKEND", "x11");
   ScopedEnvironmentVariable x11_display("DISPLAY", ":flutter-linux-test");
 
+  FlutterDesktopResult result = FlutterDesktopResult::kSuccess;
   std::shared_ptr<FlutterDesktopApplication> application =
-      FlutterDesktopApplication::create();
+      FlutterDesktopApplication::create(&result);
   EXPECT_EQ(application, nullptr);
+  EXPECT_EQ(result, FlutterDesktopResult::kNoDisplay);
 }
 
 TEST(FlutterLinuxTest, CreateApplicationWithoutKmsDeviceFails) {
@@ -68,9 +72,11 @@ TEST(FlutterLinuxTest, CreateApplicationWithoutKmsDeviceFails) {
   ScopedEnvironmentVariable device("FLUTTER_KMS_DEVICE",
                                    "/dev/dri/flutter-linux-test");
 
+  FlutterDesktopResult result = FlutterDesktopResult::kSuccess;
   std::shared_ptr<FlutterDesktopApplication> application =
-      FlutterDesktopApplication::create();
+      FlutterDesktopApplication::create(&result);
   EXPECT_EQ(application, nullptr);
+  EXPECT_EQ(result, FlutterDesktopResult::kNoDisplay);
 }
 
 }  // namespace testing

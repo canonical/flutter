@@ -314,16 +314,20 @@ xcb_window_t EventWindow(xcb_generic_event_t* event) {
 
 }  // namespace
 
-std::unique_ptr<X11Display> X11Display::Create(EventLoop* event_loop) {
+std::unique_ptr<X11Display> X11Display::Create(EventLoop* event_loop,
+                                               FlutterLinuxResult* result) {
   int screen = 0;
   xcb_connection_t* connection = xcb_connect(nullptr, &screen);
   if (xcb_connection_has_error(connection)) {
+    FML_LOG(ERROR) << "Failed to connect to X server";
     xcb_disconnect(connection);
+    *result = kFlutterLinuxResultNoDisplay;
     return nullptr;
   }
   std::unique_ptr<X11Display> display(
       new X11Display(event_loop, connection, screen));
-  if (!display->Initialize()) {
+  *result = display->Initialize();
+  if (*result != kFlutterLinuxResultSuccess) {
     return nullptr;
   }
   return display;
@@ -351,7 +355,7 @@ X11Display::~X11Display() {
   xcb_disconnect(connection_);
 }
 
-bool X11Display::Initialize() {
+FlutterLinuxResult X11Display::Initialize() {
   const xcb_setup_t* setup = xcb_get_setup(connection_);
   xcb_screen_iterator_t screens = xcb_setup_roots_iterator(setup);
   for (int i = 0; i < screen_number_ && screens.rem > 0; i++) {
@@ -359,22 +363,22 @@ bool X11Display::Initialize() {
   }
   if (screens.rem == 0) {
     FML_LOG(ERROR) << "X server has no screen " << screen_number_;
-    return false;
+    return kFlutterLinuxResultFailed;
   }
   screen_ = screens.data;
 
   if (!InternAtoms()) {
-    return false;
+    return kFlutterLinuxResultFailed;
   }
   QueryExtensions();
   if (present_opcode_ == 0) {
     FML_LOG(ERROR) << "X server doesn't support the Present extension";
-    return false;
+    return kFlutterLinuxResultUnsupportedDisplay;
   }
   if (!has_dri3_ && !has_shm_) {
     FML_LOG(ERROR) << "X server supports neither DRI3 nor MIT-SHM with file "
                       "descriptor passing";
-    return false;
+    return kFlutterLinuxResultUnsupportedDisplay;
   }
   EnableXkb();
   ChooseVisual();
@@ -405,7 +409,8 @@ bool X11Display::Initialize() {
 
   clipboard_ = X11Clipboard::Create(this);
   xcb_flush(connection_);
-  return CheckConnection();
+  return CheckConnection() ? kFlutterLinuxResultSuccess
+                           : kFlutterLinuxResultFailed;
 }
 
 bool X11Display::InternAtoms() {

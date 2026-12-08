@@ -205,11 +205,16 @@ void DrawArrow(uint32_t* pixels,
 
 }  // namespace
 
-std::unique_ptr<KmsDisplay> KmsDisplay::Create(EventLoop* event_loop) {
+std::unique_ptr<KmsDisplay> KmsDisplay::Create(EventLoop* event_loop,
+                                               FlutterLinuxResult* result) {
   std::unique_ptr<KmsDisplay> display(new KmsDisplay(event_loop));
   if (!display->Initialize()) {
+    // Without a session or a connected screen there's nothing to show the
+    // application on.
+    *result = kFlutterLinuxResultNoDisplay;
     return nullptr;
   }
+  *result = kFlutterLinuxResultSuccess;
   return display;
 }
 

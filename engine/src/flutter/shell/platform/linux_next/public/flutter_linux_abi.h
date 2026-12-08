@@ -20,6 +20,7 @@
 #include <stdint.h>
 
 #include "flutter_export.h"
+#include "flutter_linux_result.h"
 
 #if defined(__cplusplus)
 extern "C" {
@@ -101,8 +102,9 @@ typedef struct {
 // WAYLAND_DISPLAY is set, otherwise the X server if DISPLAY is set, otherwise
 // the screen is used directly with kernel modesetting (KMS). The
 // FLUTTER_LINUX_BACKEND environment variable may be set to "wayland", "x11" or
-// "kms" to choose one. Returns NULL if no display or GPU is available.
-FLUTTER_EXPORT FlutterLinuxApplication* flutter_linux_application_new(void);
+// "kms" to choose one. On success, sets |application| to the new application.
+FLUTTER_EXPORT FlutterLinuxResult
+flutter_linux_application_new(FlutterLinuxApplication** application);
 
 FLUTTER_EXPORT void flutter_linux_application_free(
     FlutterLinuxApplication* application);
@@ -152,13 +154,16 @@ FLUTTER_EXPORT void flutter_linux_application_get_wayland_protocol(
     const char** name,
     uint32_t* version);
 
-FLUTTER_EXPORT FlutterLinuxEngine* flutter_linux_engine_new(
-    FlutterLinuxApplication* application,
-    const FlutterLinuxEngineProperties* properties);
+// Creates an engine. On success, sets |engine| to the new engine.
+FLUTTER_EXPORT FlutterLinuxResult
+flutter_linux_engine_new(FlutterLinuxApplication* application,
+                         const FlutterLinuxEngineProperties* properties,
+                         FlutterLinuxEngine** engine);
 
 FLUTTER_EXPORT void flutter_linux_engine_free(FlutterLinuxEngine* engine);
 
-FLUTTER_EXPORT bool flutter_linux_engine_run(FlutterLinuxEngine* engine);
+FLUTTER_EXPORT FlutterLinuxResult
+flutter_linux_engine_run(FlutterLinuxEngine* engine);
 
 FLUTTER_EXPORT bool flutter_linux_engine_is_running(FlutterLinuxEngine* engine);
 
@@ -166,8 +171,12 @@ FLUTTER_EXPORT void flutter_linux_engine_get_rendering_info(
     FlutterLinuxEngine* engine,
     FlutterLinuxRenderingInfo* info);
 
-FLUTTER_EXPORT FlutterLinuxView*
-flutter_linux_view_new(FlutterLinuxEngine* engine, int width, int height);
+// Creates a view. On success, sets |view| to the new view.
+FLUTTER_EXPORT FlutterLinuxResult
+flutter_linux_view_new(FlutterLinuxEngine* engine,
+                       int width,
+                       int height,
+                       FlutterLinuxView** view);
 
 FLUTTER_EXPORT void flutter_linux_view_free(FlutterLinuxView* view);
 

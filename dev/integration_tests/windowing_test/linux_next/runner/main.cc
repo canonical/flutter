@@ -9,9 +9,11 @@
 #include "flutter/generated_plugin_registrant.h"
 
 int main(int argc, char** argv) {
-  auto application = flutter::FlutterDesktopApplication::create();
+  flutter::FlutterDesktopResult result;
+  auto application = flutter::FlutterDesktopApplication::create(&result);
   if (!application) {
-    std::cerr << "Failed to connect to Wayland compositor\n";
+    std::cerr << "Failed to create Flutter application: "
+              << flutter::to_string(result) << "\n";
     return 1;
   }
   application->set_application_id(APPLICATION_ID);
@@ -23,16 +25,19 @@ int main(int argc, char** argv) {
   properties.aot_library_path = "lib/libapp.so";
   properties.dart_entrypoint_arguments.assign(argv + 1, argv + argc);
 
-  auto engine = flutter::FlutterDesktopEngine::create(application, properties);
+  auto engine =
+      flutter::FlutterDesktopEngine::create(application, properties, &result);
   if (!engine) {
-    std::cerr << "Failed to create Flutter engine\n";
+    std::cerr << "Failed to create Flutter engine: "
+              << flutter::to_string(result) << "\n";
     return 1;
   }
   RegisterPlugins(*engine);
 
   // The application creates its windows using the windowing API.
-  if (!engine->run()) {
-    std::cerr << "Failed to run Flutter engine\n";
+  if (!engine->run(&result)) {
+    std::cerr << "Failed to run Flutter engine: " << flutter::to_string(result)
+              << "\n";
     return 1;
   }
 

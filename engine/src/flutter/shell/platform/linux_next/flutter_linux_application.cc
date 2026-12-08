@@ -13,10 +13,12 @@
 
 namespace flutter {
 
-std::unique_ptr<FlutterLinuxApplication> FlutterLinuxApplication::Create() {
+std::unique_ptr<FlutterLinuxApplication> FlutterLinuxApplication::Create(
+    FlutterLinuxResult* result) {
   std::unique_ptr<FlutterLinuxApplication> application(
       new FlutterLinuxApplication());
-  if (!application->Initialize()) {
+  *result = application->Initialize();
+  if (*result != kFlutterLinuxResultSuccess) {
     return nullptr;
   }
   return application;
@@ -35,19 +37,21 @@ FlutterLinuxApplication::~FlutterLinuxApplication() {
   event_loop_.reset();
 }
 
-bool FlutterLinuxApplication::Initialize() {
+FlutterLinuxResult FlutterLinuxApplication::Initialize() {
   event_loop_ = std::make_unique<EventLoop>();
 
-  display_ = NativeDisplay::Create(event_loop_.get());
+  FlutterLinuxResult result;
+  display_ = NativeDisplay::Create(event_loop_.get(), &result);
   if (!display_) {
-    return false;
+    return result;
   }
   display_->SetErrorCallback([this]() { Quit(); });
   event_loop_->AddSource(display_.get());
 
+  // Render on the same GPU as the display server, so buffers can be shared.
   gpu_ = GpuDevice::Create(display_->main_device());
   if (!gpu_) {
-    return false;
+    return kFlutterLinuxResultNoGpu;
   }
 
   atspi_ = std::make_unique<AtspiApplication>(event_loop_.get());
@@ -55,7 +59,7 @@ bool FlutterLinuxApplication::Initialize() {
 
   settings_ = std::make_unique<DesktopSettings>(event_loop_.get());
   settings_->Start();
-  return true;
+  return kFlutterLinuxResultSuccess;
 }
 
 VulkanDevice* FlutterLinuxApplication::vulkan() {

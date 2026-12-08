@@ -69,7 +69,8 @@ class X11Display : public NativeDisplay {
 
   // Connects to the server named by the DISPLAY environment variable.
   // Returns nullptr on failure.
-  static std::unique_ptr<X11Display> Create(EventLoop* event_loop);
+  static std::unique_ptr<X11Display> Create(EventLoop* event_loop,
+                                            FlutterLinuxResult* result);
 
   ~X11Display() override;
 
@@ -182,7 +183,7 @@ class X11Display : public NativeDisplay {
  private:
   X11Display(EventLoop* event_loop, xcb_connection_t* connection, int screen);
 
-  bool Initialize();
+  FlutterLinuxResult Initialize();
 
   // Interns the atoms in |atoms_|.
   bool InternAtoms();

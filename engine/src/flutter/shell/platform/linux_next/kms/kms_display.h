@@ -39,7 +39,8 @@ class KmsWindow;
 class KmsDisplay : public NativeDisplay {
  public:
   // Returns nullptr if no screen can be used.
-  static std::unique_ptr<KmsDisplay> Create(EventLoop* event_loop);
+  static std::unique_ptr<KmsDisplay> Create(EventLoop* event_loop,
+                                            FlutterLinuxResult* result);
 
   ~KmsDisplay() override;
 

@@ -16,11 +16,14 @@
 // An application can contain multiple engines, which share the platform
 // thread, the connection to the compositor and the GPU:
 //
-//   auto application = flutter::FlutterDesktopApplication::create();
-//   auto engine = flutter::FlutterDesktopEngine::create(application, props);
-//   auto view = flutter::FlutterDesktopView::create(engine, 1280, 720);
+//   flutter::FlutterDesktopResult result;
+//   auto application = flutter::FlutterDesktopApplication::create(&result);
+//   auto engine =
+//       flutter::FlutterDesktopEngine::create(application, props, &result);
+//   auto view = flutter::FlutterDesktopView::create(engine, 1280, 720,
+//                                                   &result);
 //   RegisterPlugins(*engine);
-//   engine->run();
+//   engine->run(&result);
 //   application->run();
 //
 // Plugins are added separately to each engine, which owns them:
@@ -50,6 +53,75 @@
 #include "flutter_linux_abi.h"
 
 namespace flutter {
+
+// The result of a function that can fail.
+enum class FlutterDesktopResult {
+  kSuccess,
+  // No display server is available.
+  kNoDisplay,
+  // The display server doesn't support features that are required.
+  kUnsupportedDisplay,
+  // No GPU is available to render with OpenGL ES.
+  kNoGpu,
+  // The function can't be called in the current state, such as running an
+  // engine that is already running.
+  kInvalidState,
+  // Any other failure.
+  kFailed,
+};
+
+// Returns a description of |result| suitable for showing to the user.
+inline const char* to_string(FlutterDesktopResult result) {
+  switch (result) {
+    case FlutterDesktopResult::kSuccess:
+      return "Success";
+    case FlutterDesktopResult::kNoDisplay:
+      return "No display server available";
+    case FlutterDesktopResult::kUnsupportedDisplay:
+      return "Display server not supported";
+    case FlutterDesktopResult::kNoGpu:
+      return "No GPU available";
+    case FlutterDesktopResult::kInvalidState:
+      return "Invalid state";
+    case FlutterDesktopResult::kFailed:
+      break;
+  }
+  return "Failed";
+}
+
+namespace internal {
+
+// Converts |result| from the binary interface, and sets |out| to it if not
+// nullptr. Returns true if |result| is success.
+inline bool set_result(FlutterLinuxResult result, FlutterDesktopResult* out) {
+  FlutterDesktopResult value;
+  switch (result) {
+    case kFlutterLinuxResultSuccess:
+      value = FlutterDesktopResult::kSuccess;
+      break;
+    case kFlutterLinuxResultNoDisplay:
+      value = FlutterDesktopResult::kNoDisplay;
+      break;
+    case kFlutterLinuxResultUnsupportedDisplay:
+      value = FlutterDesktopResult::kUnsupportedDisplay;
+      break;
+    case kFlutterLinuxResultNoGpu:
+      value = FlutterDesktopResult::kNoGpu;
+      break;
+    case kFlutterLinuxResultInvalidState:
+      value = FlutterDesktopResult::kInvalidState;
+      break;
+    default:
+      value = FlutterDesktopResult::kFailed;
+      break;
+  }
+  if (out != nullptr) {
+    *out = value;
+  }
+  return value == FlutterDesktopResult::kSuccess;
+}
+
+}  // namespace internal
 
 // A Wayland protocol the embedder is using.
 struct FlutterDesktopWaylandProtocol {
@@ -236,11 +308,11 @@ class FlutterDesktopPlatformViewSurface {
 
   // Creates a buffer from |dmabuf|, ignoring its release callback.
   // |release| is called each time the buffer can be reused after being
-  // presented. Returns nullptr if the compositor doesn't support the
-  // buffer. See flutter_linux_platform_view_create_buffer.
+  // presented, and may be nullptr. Returns nullptr if the compositor doesn't
+  // support the buffer. See flutter_linux_platform_view_create_buffer.
   std::unique_ptr<FlutterDesktopPlatformViewBuffer> create_buffer(
       const FlutterDesktopDmabuf& dmabuf,
-      std::function<void()> release = nullptr) {
+      std::function<void()> release) {
     std::unique_ptr<FlutterDesktopPlatformViewBuffer> buffer(
         new FlutterDesktopPlatformViewBuffer(std::move(release)));
     FlutterDesktopDmabuf d = dmabuf;
@@ -397,10 +469,13 @@ class FlutterDesktopApplication {
   // WAYLAND_DISPLAY is set, otherwise the X server if DISPLAY is set, otherwise
   // the screen is used directly with kernel modesetting (KMS). The
   // FLUTTER_LINUX_BACKEND environment variable may be set to "wayland", "x11"
-  // or "kms" to choose one. Returns nullptr if no display or GPU is available.
-  static std::shared_ptr<FlutterDesktopApplication> create() {
-    FlutterLinuxApplication* application = flutter_linux_application_new();
-    if (application == nullptr) {
+  // or "kms" to choose one. Returns nullptr on failure. If |result| is not
+  // nullptr, it is set to the result.
+  static std::shared_ptr<FlutterDesktopApplication> create(
+      FlutterDesktopResult* result) {
+    FlutterLinuxApplication* application = nullptr;
+    if (!internal::set_result(flutter_linux_application_new(&application),
+                              result)) {
       return nullptr;
     }
     return std::shared_ptr<FlutterDesktopApplication>(
@@ -507,10 +582,12 @@ struct FlutterDesktopEngineProperties {
 // An instance of the Flutter engine.
 class FlutterDesktopEngine {
  public:
-  // Creates an engine in |application|. Returns nullptr on failure.
+  // Creates an engine in |application|. Returns nullptr on failure. If
+  // |result| is not nullptr, it is set to the result.
   static std::shared_ptr<FlutterDesktopEngine> create(
       std::shared_ptr<FlutterDesktopApplication> application,
-      const FlutterDesktopEngineProperties& properties) {
+      const FlutterDesktopEngineProperties& properties,
+      FlutterDesktopResult* result) {
     std::vector<const char*> argv;
     argv.reserve(properties.dart_entrypoint_arguments.size());
     for (const std::string& argument : properties.dart_entrypoint_arguments) {
@@ -525,9 +602,11 @@ class FlutterDesktopEngine {
     abi_properties.dart_entrypoint_argc = static_cast<int>(argv.size());
     abi_properties.dart_entrypoint_argv = argv.data();
 
-    FlutterLinuxEngine* engine =
-        flutter_linux_engine_new(application->application_, &abi_properties);
-    if (engine == nullptr) {
+    FlutterLinuxEngine* engine = nullptr;
+    if (!internal::set_result(
+            flutter_linux_engine_new(application->application_, &abi_properties,
+                                     &engine),
+            result)) {
       return nullptr;
     }
     return std::shared_ptr<FlutterDesktopEngine>(
@@ -547,8 +626,11 @@ class FlutterDesktopEngine {
   FlutterDesktopEngine& operator=(const FlutterDesktopEngine&) = delete;
 
   // Starts running Dart code. Views can be created before or after this is
-  // called. Returns false on failure.
-  bool run() { return flutter_linux_engine_run(engine_); }
+  // called. Returns false on failure. If |result| is not nullptr, it is set
+  // to the result.
+  bool run(FlutterDesktopResult* result) {
+    return internal::set_result(flutter_linux_engine_run(engine_), result);
+  }
 
   // Returns true if the engine is running.
   bool is_running() const { return flutter_linux_engine_is_running(engine_); }
@@ -677,9 +759,8 @@ class FlutterDesktopEngine {
 
   // Unregisters the texture with |texture_id|. Its callback may be called
   // until |done| is called on the platform thread, which may be after the
-  // engine is destroyed.
-  void unregister_texture(int64_t texture_id,
-                          std::function<void()> done = nullptr) {
+  // engine is destroyed. |done| may be nullptr.
+  void unregister_texture(int64_t texture_id, std::function<void()> done) {
     if (!done) {
       flutter_linux_engine_unregister_texture(engine_, texture_id, nullptr,
                                               nullptr);
@@ -862,20 +943,25 @@ class FlutterDesktopEngine {
 class FlutterDesktopView {
  public:
   // Creates a view of |engine| in a new window of the given logical size. The
-  // compositor may choose a different size. Returns nullptr on failure.
+  // compositor may choose a different size. Returns nullptr on failure. If
+  // |result| is not nullptr, it is set to the result.
   //
   // Only a single view per engine is currently supported.
-  static std::shared_ptr<FlutterDesktopView>
-  create(std::shared_ptr<FlutterDesktopEngine> engine, int width, int height) {
-    FlutterLinuxView* view =
-        flutter_linux_view_new(engine->engine_, width, height);
-    if (view == nullptr) {
+  static std::shared_ptr<FlutterDesktopView> create(
+      std::shared_ptr<FlutterDesktopEngine> engine,
+      int width,
+      int height,
+      FlutterDesktopResult* result) {
+    FlutterLinuxView* view = nullptr;
+    if (!internal::set_result(
+            flutter_linux_view_new(engine->engine_, width, height, &view),
+            result)) {
       return nullptr;
     }
-    std::shared_ptr<FlutterDesktopView> result(
+    std::shared_ptr<FlutterDesktopView> desktop_view(
         new FlutterDesktopView(std::move(engine), view));
-    result->engine_->add_view(result->id(), result.get());
-    return result;
+    desktop_view->engine_->add_view(desktop_view->id(), desktop_view.get());
+    return desktop_view;
   }
 
   ~FlutterDesktopView() {

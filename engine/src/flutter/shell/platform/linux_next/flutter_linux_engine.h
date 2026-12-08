@@ -26,6 +26,7 @@
 #include "flutter/shell/platform/linux_next/platform_messenger.h"
 #include "flutter/shell/platform/linux_next/platform_view_manager.h"
 #include "flutter/shell/platform/linux_next/plugin_messenger.h"
+#include "flutter/shell/platform/linux_next/public/flutter_linux_result.h"
 #include "flutter/shell/platform/linux_next/scoped_event_loop.h"
 #include "flutter/shell/platform/linux_next/texture_registrar.h"
 #include "flutter/shell/platform/linux_next/vsync_predictor.h"
@@ -34,7 +35,9 @@ namespace flutter {
 
 class WindowManager;
 
-// The view ID of the view that exists for the lifetime of the engine.
+// The engine always has a view with this ID, which apps that use runApp
+// render into. It's used by the first view created, and is added to and
+// removed from the engine differently to other views.
 constexpr FlutterViewId kImplicitViewId = 0;
 
 // An instance of a Flutter engine, and the platform resources it uses.
@@ -56,10 +59,11 @@ class FlutterLinuxEngine : public PlatformMessenger,
   };
 
   // Creates an engine in |application|, which must outlive the engine.
-  // Returns nullptr on failure.
+  // Returns nullptr on failure. Sets |result| to the result.
   static std::unique_ptr<FlutterLinuxEngine> Create(
       FlutterLinuxApplication* application,
-      Properties properties);
+      Properties properties,
+      FlutterLinuxResult* result);
 
   ~FlutterLinuxEngine() override;
 
@@ -67,8 +71,11 @@ class FlutterLinuxEngine : public PlatformMessenger,
   // is no such engine.
   static FlutterLinuxEngine* FromEngineId(int64_t engine_id);
 
-  // Starts running the engine.
-  bool Run();
+  // Starts running Dart code.
+  //
+  // Must only be called once; calling it more than once is a programming
+  // error.
+  FlutterLinuxResult Run();
 
   // Returns true if the engine is running.
   bool running() const { return engine_ != nullptr; }
@@ -90,10 +97,13 @@ class FlutterLinuxEngine : public PlatformMessenger,
   Compositor* compositor() const { return compositor_.get(); }
 
   // Creates a view shown in a new top-level window of the given logical
-  // size. The first view created is the implicit view.
-  std::unique_ptr<FlutterLinuxView> CreateView(int width, int height);
+  // size. Returns nullptr on failure. Sets |result| to the result.
+  std::unique_ptr<FlutterLinuxView> CreateView(int width,
+                                               int height,
+                                               FlutterLinuxResult* result);
 
-  // Creates a view that is not the implicit view, shown in a new window.
+  // Creates a view for the framework, shown in a new window. Returns nullptr
+  // on failure.
   std::unique_ptr<FlutterLinuxView> CreateView(
       const Window::Params& params,
       FlutterLinuxView::Sizing sizing,
@@ -219,8 +229,11 @@ class FlutterLinuxEngine : public PlatformMessenger,
   // Tells the running engine about the outputs views can be shown on.
   void SendDisplays();
 
-  // Tells the running engine about a view that is not the implicit view.
+  // Tells the running engine about |view|.
   void AddViewToEngine(FlutterLinuxView* view);
+
+  // Tells the running engine |view| has been removed.
+  void RemoveViewFromEngine(FlutterLinuxView* view);
 
   // Posts a Flutter task to be run on the platform thread.
   void PostFlutterTask(FlutterTask task, uint64_t target_time_nanos);
@@ -286,8 +299,7 @@ class FlutterLinuxEngine : public PlatformMessenger,
 
   // The views shown by this engine. Owned by their view controllers.
   std::map<FlutterViewId, FlutterLinuxView*> views_;
-  FlutterViewId next_view_id_ = kImplicitViewId + 1;
-  bool implicit_view_created_ = false;
+  FlutterViewId next_view_id_ = 0;
 
   std::unique_ptr<WindowManager> window_manager_;
 
