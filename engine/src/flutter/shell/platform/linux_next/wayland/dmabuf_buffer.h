@@ -23,18 +23,12 @@
 
 namespace flutter {
 
-// A GPU buffer that Flutter renders into and the compositor displays
-// directly, without any copies.
-//
-// The buffer is allocated with GBM, imported into GL as a framebuffer and
-// shared with the compositor as a dmabuf.
+// A buffer shared with the compositor as a dmabuf.
 class DmabufBuffer : public RenderBuffer {
  public:
   // Allocates a buffer of the given size in pixels.
   //
-  // |modifiers| are the layouts the compositor supports for kFormat. The
-  // driver only chooses the layout implicitly if they include
-  // DRM_FORMAT_MOD_INVALID.
+  // |modifiers| are the layouts the compositor supports for kFormat.
   //
   // The wl_buffer is created using |dmabuf|, so events for it are dispatched
   // on that object's queue.
@@ -54,8 +48,6 @@ class DmabufBuffer : public RenderBuffer {
       int height,
       bool depth_stencil);
 
-  // The GL texture is only deleted if the render context is current,
-  // otherwise it is freed when the context is destroyed.
   ~DmabufBuffer() override;
 
   // |RenderBuffer|
@@ -71,8 +63,7 @@ class DmabufBuffer : public RenderBuffer {
                   const std::vector<uint64_t>& modifiers,
                   bool depth_stencil);
 
-  // Allocates |bo_| with one of |modifiers|, and sets |modifier_| to the
-  // layout used.
+  // Allocates |bo_| with one of |modifiers|.
   bool Allocate(const std::vector<uint64_t>& modifiers);
 
   GpuDevice* gpu_;

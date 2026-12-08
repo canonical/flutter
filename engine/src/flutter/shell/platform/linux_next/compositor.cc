@@ -50,8 +50,7 @@ class ScopedRenderContext {
   bool made_current_;
 };
 
-// Warns that frames are being copied to shared memory, as it is a notable
-// reduction in performance. Only the first time is reported.
+// Warns once, as copying frames is a notable reduction in performance.
 void WarnShmFallback(const char* reason) {
   static std::once_flag once;
   std::call_once(once, [reason]() {

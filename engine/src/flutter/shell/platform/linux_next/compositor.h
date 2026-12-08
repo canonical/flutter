@@ -25,11 +25,6 @@ class FlutterLinuxView;
 // buffers provided by the compositor, which are then shown in the view they
 // were rendered for.
 //
-// Flutter renders each frame into a dmabuf, which is then handed directly to
-// the Wayland compositor without any copies. If the compositor or GPU can't
-// share dmabufs, each frame is instead copied from the GPU into shared memory
-// (wl_shm).
-//
 // Backing stores are created, collected and presented on the raster thread.
 class Compositor {
  public:
@@ -76,8 +71,7 @@ class Compositor {
   // them.
   PoolBuffer* GetBuffer(FlutterViewId view_id, int width, int height);
 
-  // Allocates a new buffer of the given size. Falls back to shared memory if
-  // the first dmabuf can't be allocated.
+  // Allocates a new buffer of the given size.
   std::unique_ptr<RenderBuffer> AllocateBuffer(int width, int height);
 
   // Returns a free buffer of the given size from |pool|, or nullptr.

@@ -23,16 +23,11 @@ namespace flutter {
 
 // The GPU that Flutter renders with, shared by all engines.
 //
-// Rendering is done without EGL surfaces: Flutter draws into framebuffers
-// backed by GBM buffers that are shared with the display server as dmabufs,
-// or copied into shared memory if that is not possible.
-//
 // This may be used from any thread.
 class GpuDevice {
  public:
-  // Opens a render node and initializes EGL on it. If |device| is set, the
-  // render node for that device is used, otherwise the first available render
-  // node is used. Returns nullptr on failure.
+  // Opens the render node for |device|, or any render node if |device| isn't
+  // set. Returns nullptr on failure.
   static std::unique_ptr<GpuDevice> Create(std::optional<dev_t> device);
 
   ~GpuDevice();
@@ -82,7 +77,6 @@ class GpuDevice {
 
   bool Initialize(std::optional<dev_t> device);
 
-  // Checks for and loads the functions used to import dmabufs.
   void InitializeDmabufImport(const char* extensions);
 
   std::string path_;

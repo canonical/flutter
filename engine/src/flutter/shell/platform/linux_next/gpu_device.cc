@@ -42,7 +42,6 @@ bool HasExtension(const char* extensions, const char* name) {
   }
 }
 
-// Returns true if |path| is the device node for |device|.
 bool NodeMatchesDevice(const char* path, dev_t device) {
   struct stat info;
   return stat(path, &info) == 0 && info.st_rdev == device;
@@ -97,7 +96,6 @@ std::string FindRenderNode(std::optional<dev_t> device) {
   return first_render_node;
 }
 
-// The EGL attributes for each dmabuf plane.
 struct PlaneAttributes {
   EGLint fd;
   EGLint offset;
