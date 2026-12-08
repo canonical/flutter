@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
-#include "flutter/shell/platform/linux_next/public/flutter_linux.h"
+#include "flutter/shell/platform/linux_next/flutter_linux_application.h"
 
 #include <stdlib.h>
 
@@ -43,40 +43,46 @@ class ScopedEnvironmentVariable {
 
 }  // namespace
 
-TEST(FlutterLinuxTest, CreateApplicationWithoutDisplayServerFails) {
+TEST(FlutterLinuxApplicationTest, CreateWithoutDisplayServerFails) {
   ScopedEnvironmentVariable backend("FLUTTER_LINUX_BACKEND", "");
   ScopedEnvironmentVariable wayland_display(
       "WAYLAND_DISPLAY", "flutter-linux-test-no-such-display");
   ScopedEnvironmentVariable x11_display("DISPLAY", ":flutter-linux-test");
 
-  FlutterDesktopResult result = FlutterDesktopResult::kSuccess;
-  std::shared_ptr<FlutterDesktopApplication> application =
-      FlutterDesktopApplication::create(&result);
-  EXPECT_EQ(application, nullptr);
-  EXPECT_EQ(result, FlutterDesktopResult::kNoDisplay);
+  FlutterLinuxResult result = kFlutterLinuxResultSuccess;
+  EXPECT_EQ(FlutterLinuxApplication::Create(&result), nullptr);
+  EXPECT_EQ(result, kFlutterLinuxResultNoDisplay);
 }
 
-TEST(FlutterLinuxTest, CreateApplicationWithoutX11ServerFails) {
+TEST(FlutterLinuxApplicationTest, CreateWithoutX11ServerFails) {
   ScopedEnvironmentVariable backend("FLUTTER_LINUX_BACKEND", "x11");
   ScopedEnvironmentVariable x11_display("DISPLAY", ":flutter-linux-test");
 
-  FlutterDesktopResult result = FlutterDesktopResult::kSuccess;
-  std::shared_ptr<FlutterDesktopApplication> application =
-      FlutterDesktopApplication::create(&result);
-  EXPECT_EQ(application, nullptr);
-  EXPECT_EQ(result, FlutterDesktopResult::kNoDisplay);
+  FlutterLinuxResult result = kFlutterLinuxResultSuccess;
+  EXPECT_EQ(FlutterLinuxApplication::Create(&result), nullptr);
+  EXPECT_EQ(result, kFlutterLinuxResultNoDisplay);
 }
 
-TEST(FlutterLinuxTest, CreateApplicationWithoutKmsDeviceFails) {
+TEST(FlutterLinuxApplicationTest, CreateWithoutKmsDeviceFails) {
   ScopedEnvironmentVariable backend("FLUTTER_LINUX_BACKEND", "kms");
   ScopedEnvironmentVariable device("FLUTTER_KMS_DEVICE",
                                    "/dev/dri/flutter-linux-test");
 
-  FlutterDesktopResult result = FlutterDesktopResult::kSuccess;
-  std::shared_ptr<FlutterDesktopApplication> application =
-      FlutterDesktopApplication::create(&result);
-  EXPECT_EQ(application, nullptr);
-  EXPECT_EQ(result, FlutterDesktopResult::kNoDisplay);
+  FlutterLinuxResult result = kFlutterLinuxResultSuccess;
+  EXPECT_EQ(FlutterLinuxApplication::Create(&result), nullptr);
+  EXPECT_EQ(result, kFlutterLinuxResultNoDisplay);
+}
+
+TEST(FlutterLinuxApplicationTest, RunReturnsIfQuit) {
+  FlutterLinuxResult result;
+  std::unique_ptr<FlutterLinuxApplication> application =
+      FlutterLinuxApplication::Create(&result);
+  if (application == nullptr) {
+    GTEST_SKIP() << "No display server or GPU available";
+  }
+
+  application->Quit();
+  application->Run();
 }
 
 }  // namespace testing

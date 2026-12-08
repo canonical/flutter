@@ -80,6 +80,9 @@ class FlutterLinuxEngine : public PlatformMessenger,
   // Returns true if the engine is running.
   bool running() const { return engine_ != nullptr; }
 
+  // The embedder API functions the engine calls, which tests can replace.
+  FlutterEngineProcTable& embedder_api() { return embedder_api_; }
+
   // Stops the engine. Returns true if the engine was stopped or was not
   // running.
   bool Stop();

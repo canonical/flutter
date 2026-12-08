@@ -316,7 +316,8 @@ executable("flutter_linux_next_unittests") {
     "event_loop_unittests.cc",
     "external_texture_unittests.cc",
     "fake_platform_messenger.h",
-    "flutter_linux_unittests.cc",
+    "flutter_linux_application_unittests.cc",
+    "flutter_linux_engine_unittests.cc",
     "key_event_converter_unittests.cc",
     "keyboard_manager_unittests.cc",
     "kms/kms_seat_unittests.cc",
@@ -348,10 +349,13 @@ executable("flutter_linux_next_unittests") {
     "//flutter/shell/platform/common:common_cpp_json",
     "//flutter/shell/platform/common/client_wrapper:channels",
     "//flutter/shell/platform/embedder:embedder_as_internal_library",
+    "//flutter/shell/platform/embedder:embedder_test_utils",
     "//flutter/testing",
   ]
 }
 
+# Separate from flutter_linux_next_unittests as the mock replaces EGL for the
+# whole executable.
 executable("flutter_linux_next_egl_unittests") {
   testonly = true
 
