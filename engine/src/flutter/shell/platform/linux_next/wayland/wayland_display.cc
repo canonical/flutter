@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cerrno>
 #include <cstring>
+#include <utility>
 
 #include "flutter/fml/logging.h"
 #include "flutter/shell/platform/linux_next/wayland/wayland_platform_view.h"
@@ -58,15 +59,16 @@ constexpr uint32_t kDmabufFeedbackVersion = 4;
 
 // Binds a global and records it in |protocols|.
 template <typename T>
-T* Bind(std::vector<WaylandDisplay::Protocol>* protocols,
-        wl_registry* registry,
-        uint32_t name,
-        const wl_interface* interface,
-        uint32_t server_version,
-        uint32_t max_version) {
+WaylandObject<T> Bind(std::vector<WaylandDisplay::Protocol>* protocols,
+                      wl_registry* registry,
+                      uint32_t name,
+                      const wl_interface* interface,
+                      uint32_t server_version,
+                      uint32_t max_version) {
   uint32_t version = std::min(server_version, max_version);
   protocols->push_back({interface->name, version});
-  return static_cast<T*>(wl_registry_bind(registry, name, interface, version));
+  return WaylandObject<T>(
+      static_cast<T*>(wl_registry_bind(registry, name, interface, version)));
 }
 
 uint64_t NowNanoseconds(clockid_t clock) {
@@ -109,7 +111,7 @@ const zwp_linux_dmabuf_feedback_v1_listener WaylandDisplay::kFeedbackListener =
 std::unique_ptr<WaylandDisplay> WaylandDisplay::Create(
     EventLoop* event_loop,
     FlutterLinuxResult* result) {
-  wl_display* display = wl_display_connect(nullptr);
+  WlDisplay display(wl_display_connect(nullptr));
   if (display == nullptr) {
     FML_LOG(ERROR) << "Failed to connect to Wayland compositor: "
                    << strerror(errno);
@@ -118,7 +120,7 @@ std::unique_ptr<WaylandDisplay> WaylandDisplay::Create(
   }
 
   std::unique_ptr<WaylandDisplay> wayland_display(
-      new WaylandDisplay(display, event_loop));
+      new WaylandDisplay(std::move(display), event_loop));
   *result = wayland_display->Initialize();
   if (*result != kFlutterLinuxResultSuccess) {
     return nullptr;
@@ -126,91 +128,19 @@ std::unique_ptr<WaylandDisplay> WaylandDisplay::Create(
   return wayland_display;
 }
 
-WaylandDisplay::WaylandDisplay(wl_display* display, EventLoop* event_loop)
-    : display_(display), event_loop_(event_loop) {}
+WaylandDisplay::WaylandDisplay(WlDisplay display, EventLoop* event_loop)
+    : event_loop_(event_loop), display_(std::move(display)) {}
 
 WaylandDisplay::~WaylandDisplay() {
   if (read_prepared_) {
-    wl_display_cancel_read(display_);
+    wl_display_cancel_read(display_.get());
   }
-  outputs_.clear();
-  if (xdg_output_manager_ != nullptr) {
-    zxdg_output_manager_v1_destroy(xdg_output_manager_);
-  }
-  if (fractional_scale_manager_ != nullptr) {
-    wp_fractional_scale_manager_v1_destroy(fractional_scale_manager_);
-  }
-  if (syncobj_manager_ != nullptr) {
-    wp_linux_drm_syncobj_manager_v1_destroy(syncobj_manager_);
-  }
-  if (fifo_manager_ != nullptr) {
-    wp_fifo_manager_v1_destroy(fifo_manager_);
-  }
-  if (presentation_ != nullptr) {
-    wp_presentation_destroy(presentation_);
-  }
-  if (alpha_modifier_ != nullptr) {
-    wp_alpha_modifier_v1_destroy(alpha_modifier_);
-  }
-  if (viewporter_ != nullptr) {
-    wp_viewporter_destroy(viewporter_);
-  }
-  if (dmabuf_ != nullptr) {
-    zwp_linux_dmabuf_v1_destroy(dmabuf_);
-  }
-  clipboard_.reset();
-  if (data_device_manager_ != nullptr) {
-    wl_data_device_manager_destroy(data_device_manager_);
-  }
-  seat_.reset();
-  if (system_bell_ != nullptr) {
-    xdg_system_bell_v1_destroy(system_bell_);
-  }
-  if (activation_ != nullptr) {
-    xdg_activation_v1_destroy(activation_);
-  }
-  if (decoration_manager_ != nullptr) {
-    zxdg_decoration_manager_v1_destroy(decoration_manager_);
-  }
-  if (wm_dialog_ != nullptr) {
-    xdg_wm_dialog_v1_destroy(wm_dialog_);
-  }
-  if (text_input_manager_ != nullptr) {
-    zwp_text_input_manager_v3_destroy(text_input_manager_);
-  }
-  if (pointer_gestures_ != nullptr) {
-    if (zwp_pointer_gestures_v1_get_version(pointer_gestures_) >=
-        ZWP_POINTER_GESTURES_V1_RELEASE_SINCE_VERSION) {
-      zwp_pointer_gestures_v1_release(pointer_gestures_);
-    } else {
-      zwp_pointer_gestures_v1_destroy(pointer_gestures_);
-    }
-  }
-  if (cursor_shape_manager_ != nullptr) {
-    wp_cursor_shape_manager_v1_destroy(cursor_shape_manager_);
-  }
-  if (subcompositor_ != nullptr) {
-    wl_subcompositor_destroy(subcompositor_);
-  }
-  if (shm_ != nullptr) {
-    wl_shm_destroy(shm_);
-  }
-  if (wm_base_ != nullptr) {
-    xdg_wm_base_destroy(wm_base_);
-  }
-  if (compositor_ != nullptr) {
-    wl_compositor_destroy(compositor_);
-  }
-  if (registry_ != nullptr) {
-    wl_registry_destroy(registry_);
-  }
-  wl_display_disconnect(display_);
 }
 
 FlutterLinuxResult WaylandDisplay::Initialize() {
-  registry_ = wl_display_get_registry(display_);
-  wl_registry_add_listener(registry_, &kRegistryListener, this);
-  if (wl_display_roundtrip(display_) < 0) {
+  registry_.reset(wl_display_get_registry(display_.get()));
+  wl_registry_add_listener(registry_.get(), &kRegistryListener, this);
+  if (wl_display_roundtrip(display_.get()) < 0) {
     FML_LOG(ERROR) << "Failed to get Wayland globals";
     return kFlutterLinuxResultFailed;
   }
@@ -229,31 +159,30 @@ FlutterLinuxResult WaylandDisplay::Initialize() {
     return kFlutterLinuxResultUnsupportedDisplay;
   }
   if (wl_seat_ != nullptr) {
-    seat_ = std::make_unique<WaylandSeat>(wl_seat_, cursor_shape_manager_,
-                                          text_input_manager_,
-                                          pointer_gestures_, event_loop_);
+    seat_ = std::make_unique<WaylandSeat>(
+        std::move(wl_seat_), cursor_shape_manager_.get(),
+        text_input_manager_.get(), pointer_gestures_.get(), event_loop_);
     if (data_device_manager_ != nullptr) {
-      clipboard_ = std::make_unique<WaylandClipboard>(data_device_manager_,
-                                                      seat_.get(), event_loop_);
+      clipboard_ = std::make_unique<WaylandClipboard>(
+          data_device_manager_.get(), seat_.get(), event_loop_);
     }
   }
 
   // A second roundtrip receives the buffer formats and the properties of
   // the outputs.
-  zwp_linux_dmabuf_feedback_v1* feedback = nullptr;
+  ZwpLinuxDmabufFeedbackV1 feedback;
   if (dmabuf_ != nullptr) {
-    if (zwp_linux_dmabuf_v1_get_version(dmabuf_) >= kDmabufFeedbackVersion) {
-      feedback = zwp_linux_dmabuf_v1_get_default_feedback(dmabuf_);
-      zwp_linux_dmabuf_feedback_v1_add_listener(feedback, &kFeedbackListener,
-                                                this);
+    if (zwp_linux_dmabuf_v1_get_version(dmabuf_.get()) >=
+        kDmabufFeedbackVersion) {
+      feedback.reset(zwp_linux_dmabuf_v1_get_default_feedback(dmabuf_.get()));
+      zwp_linux_dmabuf_feedback_v1_add_listener(feedback.get(),
+                                                &kFeedbackListener, this);
     } else {
-      zwp_linux_dmabuf_v1_add_listener(dmabuf_, &kDmabufListener, this);
+      zwp_linux_dmabuf_v1_add_listener(dmabuf_.get(), &kDmabufListener, this);
     }
   }
-  int roundtrip_result = wl_display_roundtrip(display_);
-  if (feedback != nullptr) {
-    zwp_linux_dmabuf_feedback_v1_destroy(feedback);
-  }
+  int roundtrip_result = wl_display_roundtrip(display_.get());
+  feedback.reset();
   format_table_.clear();
   if (roundtrip_result < 0) {
     FML_LOG(ERROR) << "Failed to get Wayland buffer formats and outputs";
@@ -272,7 +201,7 @@ std::vector<uint64_t> WaylandDisplay::GetModifiers(uint32_t format) const {
 }
 
 int WaylandDisplay::GetFd() const {
-  return wl_display_get_fd(display_);
+  return wl_display_get_fd(display_.get());
 }
 
 void WaylandDisplay::Prepare() {
@@ -281,8 +210,8 @@ void WaylandDisplay::Prepare() {
   }
 
   // Events can't be read until everything already queued is dispatched.
-  while (wl_display_prepare_read(display_) != 0) {
-    if (wl_display_dispatch_pending(display_) < 0) {
+  while (wl_display_prepare_read(display_.get()) != 0) {
+    if (wl_display_dispatch_pending(display_.get()) < 0) {
       HandleError();
       return;
     }
@@ -291,7 +220,7 @@ void WaylandDisplay::Prepare() {
 
   // Send any requests made since the last iteration. If the socket buffer is
   // full the remainder is sent on the next iteration.
-  if (wl_display_flush(display_) < 0 && errno != EAGAIN) {
+  if (wl_display_flush(display_.get()) < 0 && errno != EAGAIN) {
     HandleError();
   }
 }
@@ -300,26 +229,26 @@ void WaylandDisplay::Dispatch(bool readable) {
   if (read_prepared_) {
     read_prepared_ = false;
     if (readable) {
-      if (wl_display_read_events(display_) < 0) {
+      if (wl_display_read_events(display_.get()) < 0) {
         HandleError();
         return;
       }
     } else {
-      wl_display_cancel_read(display_);
+      wl_display_cancel_read(display_.get());
     }
   }
 
   if (failed_) {
     return;
   }
-  if (wl_display_dispatch_pending(display_) < 0) {
+  if (wl_display_dispatch_pending(display_.get()) < 0) {
     HandleError();
   }
 }
 
 void WaylandDisplay::HandleError() {
   if (read_prepared_) {
-    wl_display_cancel_read(display_);
+    wl_display_cancel_read(display_.get());
     read_prepared_ = false;
   }
   if (failed_) {
@@ -327,7 +256,7 @@ void WaylandDisplay::HandleError() {
   }
   failed_ = true;
 
-  int error = wl_display_get_error(display_);
+  int error = wl_display_get_error(display_.get());
   FML_LOG(ERROR) << "Lost connection to Wayland compositor: "
                  << strerror(error != 0 ? error : errno);
   NotifyError();
@@ -356,12 +285,12 @@ void WaylandDisplay::AddOutput(uint32_t name, uint32_t version) {
     protocols_.push_back(
         {wl_output_interface.name, std::min(version, kMaxOutputVersion)});
   }
-  auto* output = static_cast<wl_output*>(
-      wl_registry_bind(registry_, name, &wl_output_interface,
-                       std::min(version, kMaxOutputVersion)));
+  WlOutput output(static_cast<wl_output*>(
+      wl_registry_bind(registry_.get(), name, &wl_output_interface,
+                       std::min(version, kMaxOutputVersion))));
   auto wayland_output = std::make_unique<WaylandOutput>(
-      name, output, [this]() { NotifyOutputsChanged(); });
-  wayland_output->SetXdgOutputManager(xdg_output_manager_);
+      name, std::move(output), [this]() { NotifyOutputsChanged(); });
+  wayland_output->SetXdgOutputManager(xdg_output_manager_.get());
   outputs_[name] = std::move(wayland_output);
 }
 
@@ -381,7 +310,7 @@ void WaylandDisplay::RegistryGlobal(void* data,
     self->wm_base_ =
         Bind<xdg_wm_base>(&self->protocols_, registry, name,
                           &xdg_wm_base_interface, version, kMaxWmBaseVersion);
-    xdg_wm_base_add_listener(self->wm_base_, &kWmBaseListener, self);
+    xdg_wm_base_add_listener(self->wm_base_.get(), &kWmBaseListener, self);
   } else if (strcmp(interface, wl_shm_interface.name) == 0) {
     self->shm_ = Bind<wl_shm>(&self->protocols_, registry, name,
                               &wl_shm_interface, version, kMaxShmVersion);
@@ -433,8 +362,8 @@ void WaylandDisplay::RegistryGlobal(void* data,
     self->presentation_ = Bind<wp_presentation>(
         &self->protocols_, registry, name, &wp_presentation_interface, version,
         kMaxPresentationVersion);
-    wp_presentation_add_listener(self->presentation_, &kPresentationListener,
-                                 self);
+    wp_presentation_add_listener(self->presentation_.get(),
+                                 &kPresentationListener, self);
   } else if (strcmp(interface, wp_fifo_manager_v1_interface.name) == 0) {
     self->fifo_manager_ = Bind<wp_fifo_manager_v1>(
         &self->protocols_, registry, name, &wp_fifo_manager_v1_interface,
@@ -468,7 +397,7 @@ void WaylandDisplay::RegistryGlobal(void* data,
         &self->protocols_, registry, name, &zxdg_output_manager_v1_interface,
         version, kMaxXdgOutputManagerVersion);
     for (const auto& [id, output] : self->outputs_) {
-      output->SetXdgOutputManager(self->xdg_output_manager_);
+      output->SetXdgOutputManager(self->xdg_output_manager_.get());
     }
   } else if (strcmp(interface, zxdg_decoration_manager_v1_interface.name) ==
              0) {
@@ -627,7 +556,7 @@ void WaylandDisplay::RingBell(Window* window) {
   wl_surface* surface = window != nullptr
                             ? static_cast<WaylandWindow*>(window)->surface()
                             : nullptr;
-  xdg_system_bell_v1_ring(system_bell_, surface);
+  xdg_system_bell_v1_ring(system_bell_.get(), surface);
 }
 
 std::unique_ptr<Window> WaylandDisplay::CreateWindow(

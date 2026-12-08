@@ -81,10 +81,10 @@ class WaylandPlatformView : public LinuxPlatformView {
   WaylandDisplay* display_;
 
   // The view's surface, created when the view is shown in a window.
-  wl_surface* surface_ = nullptr;
-  wl_subsurface* subsurface_ = nullptr;
-  wp_viewport* viewport_ = nullptr;
-  wp_alpha_modifier_surface_v1* alpha_ = nullptr;
+  WlSurface surface_;
+  WlSubsurface subsurface_;
+  WpViewport viewport_;
+  WpAlphaModifierSurfaceV1 alpha_;
 
   // The window the subsurface is in, or nullptr.
   WaylandWindow* window_ = nullptr;

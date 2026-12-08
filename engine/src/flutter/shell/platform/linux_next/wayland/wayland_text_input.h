@@ -9,7 +9,7 @@
 
 #include "flutter/fml/macros.h"
 #include "flutter/shell/platform/linux_next/input_method.h"
-#include "flutter/shell/platform/linux_next/third_party/wayland_protocols/text-input-unstable-v3-client-protocol.h"
+#include "flutter/shell/platform/linux_next/wayland/wayland_object.h"
 
 namespace flutter {
 
@@ -20,7 +20,6 @@ namespace flutter {
 class WaylandTextInput : public InputMethod {
  public:
   WaylandTextInput(zwp_text_input_manager_v3* manager, wl_seat* seat);
-  ~WaylandTextInput() override;
 
   // Sends input method requests for |surface| to |handler|, or stops sending
   // them if |handler| is nullptr.
@@ -66,7 +65,7 @@ class WaylandTextInput : public InputMethod {
   // Returns the handler for the focused surface, or nullptr.
   InputMethodHandler* FocusHandler() const;
 
-  zwp_text_input_v3* text_input_;
+  ZwpTextInputV3 text_input_;
   std::map<wl_surface*, InputMethodHandler*> handlers_;
 
   // The surface with text input focus.

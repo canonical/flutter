@@ -16,10 +16,9 @@
 
 #include "flutter/fml/macros.h"
 #include "flutter/shell/platform/linux_next/platform_view_geometry.h"
-#include "flutter/shell/platform/linux_next/third_party/wayland_protocols/wayland-client-protocol.h"
-#include "flutter/shell/platform/linux_next/third_party/wayland_protocols/xdg-shell-client-protocol.h"
 #include "flutter/shell/platform/linux_next/wayland/decoration_renderer.h"
 #include "flutter/shell/platform/linux_next/wayland/wayland_display.h"
+#include "flutter/shell/platform/linux_next/wayland/wayland_object.h"
 #include "flutter/shell/platform/linux_next/wayland/wayland_platform_view.h"
 #include "flutter/shell/platform/linux_next/wayland/window_decoration.h"
 #include "flutter/shell/platform/linux_next/window.h"
@@ -56,7 +55,7 @@ class WaylandWindow : public Window,
   ~WaylandWindow() override;
 
   // The surface showing the window content.
-  wl_surface* surface() const { return surface_; }
+  wl_surface* surface() const { return surface_.get(); }
 
   // |Window|
   int width() const override { return width_; }
@@ -148,9 +147,9 @@ class WaylandWindow : public Window,
                          int height);
 
   // Creates an xdg_positioner placing a popup of the given logical size.
-  xdg_positioner* CreatePositioner(const Positioner& positioner,
-                                   int width,
-                                   int height);
+  XdgPositioner CreatePositioner(const Positioner& positioner,
+                                 int width,
+                                 int height);
 
   // Sends the size limits to the compositor.
   void UpdateSizeLimits();
@@ -267,15 +266,15 @@ class WaylandWindow : public Window,
   Role role_ = Role::kToplevel;
   WaylandWindow* parent_ = nullptr;
 
-  wl_surface* surface_ = nullptr;
-  xdg_surface* xdg_surface_ = nullptr;
-  xdg_toplevel* toplevel_ = nullptr;
-  xdg_popup* popup_ = nullptr;
-  xdg_dialog_v1* dialog_ = nullptr;
-  xdg_activation_token_v1* activation_token_ = nullptr;
-  wp_viewport* viewport_ = nullptr;
-  wp_fractional_scale_v1* fractional_scale_ = nullptr;
-  wp_fifo_v1* fifo_ = nullptr;
+  WlSurface surface_;
+  XdgSurface xdg_surface_;
+  XdgToplevel toplevel_;
+  XdgPopup popup_;
+  XdgDialogV1 dialog_;
+  XdgActivationTokenV1 activation_token_;
+  WpViewport viewport_;
+  WpFractionalScaleV1 fractional_scale_;
+  WpFifoV1 fifo_;
 
   // The IDs of the outputs the surface is shown on, in the order it entered
   // them. May include outputs that have since been removed.
@@ -295,7 +294,7 @@ class WaylandWindow : public Window,
   bool decorated_ = false;
 
   // Negotiates server-side decorations, if the compositor supports it.
-  zxdg_toplevel_decoration_v1* toplevel_decoration_ = nullptr;
+  ZxdgToplevelDecorationV1 toplevel_decoration_;
   uint32_t pending_decoration_mode_ = 0;
 
   // True once client-side decorations have set the window geometry, so it
@@ -330,18 +329,18 @@ class WaylandWindow : public Window,
   bool fifo_barrier_set_ = false;
 
   // Created on the first present with explicit synchronization.
-  wp_linux_drm_syncobj_surface_v1* syncobj_surface_ = nullptr;
+  WpLinuxDrmSyncobjSurfaceV1 syncobj_surface_;
 
   // A subsurface showing Flutter content above a platform view.
   struct Overlay {
     explicit Overlay(WaylandDisplay* display, wl_surface* parent);
-    ~Overlay();
 
     WaylandDisplay* display;
-    wl_surface* surface = nullptr;
-    wl_subsurface* subsurface = nullptr;
-    wp_viewport* viewport = nullptr;
-    wp_linux_drm_syncobj_surface_v1* syncobj_surface = nullptr;
+    // Declared in order of creation, so they're destroyed in reverse.
+    WlSurface surface;
+    WlSubsurface subsurface;
+    WpViewport viewport;
+    WpLinuxDrmSyncobjSurfaceV1 syncobj_surface;
     bool mapped = false;
     SurfacePlacement placement;
     bool placed = false;

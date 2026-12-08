@@ -27,9 +27,6 @@ std::unique_ptr<DrmTimeline> DrmTimeline::Create(
 DrmTimeline::DrmTimeline(int drm_fd) : drm_fd_(drm_fd) {}
 
 DrmTimeline::~DrmTimeline() {
-  if (timeline_ != nullptr) {
-    wp_linux_drm_syncobj_timeline_v1_destroy(timeline_);
-  }
   if (binary_handle_ != 0) {
     drmSyncobjDestroy(drm_fd_, binary_handle_);
   }
@@ -51,8 +48,8 @@ bool DrmTimeline::Initialize(wp_linux_drm_syncobj_manager_v1* manager) {
     return false;
   }
   fml::UniqueFD timeline_fd(fd);
-  timeline_ = wp_linux_drm_syncobj_manager_v1_import_timeline(
-      manager, timeline_fd.get());
+  timeline_.reset(wp_linux_drm_syncobj_manager_v1_import_timeline(
+      manager, timeline_fd.get()));
   return true;
 }
 

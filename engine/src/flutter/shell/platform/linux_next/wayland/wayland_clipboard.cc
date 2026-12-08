@@ -21,8 +21,6 @@ namespace flutter {
 
 namespace {
 
-constexpr uint32_t kMinDeviceReleaseVersion = 2;
-
 // Text MIME types, in order of preference. The legacy X11 names are
 // offered for applications running in Xwayland.
 constexpr const char* kTextMimeTypes[] = {
@@ -84,8 +82,9 @@ WaylandClipboard::WaylandClipboard(wl_data_device_manager* manager,
                                    WaylandSeat* seat,
                                    EventLoop* loop)
     : manager_(manager), seat_(seat), loop_(loop) {
-  device_ = wl_data_device_manager_get_data_device(manager_, seat_->seat());
-  wl_data_device_add_listener(device_, &kDeviceListener, this);
+  device_.reset(
+      wl_data_device_manager_get_data_device(manager_, seat_->seat()));
+  wl_data_device_add_listener(device_.get(), &kDeviceListener, this);
 }
 
 WaylandClipboard::~WaylandClipboard() {
@@ -93,16 +92,9 @@ WaylandClipboard::~WaylandClipboard() {
     loop_->RemoveWatch(transfer->watch_id);
   }
   transfers_.clear();
-  if (source_ != nullptr) {
-    wl_data_source_destroy(source_);
-  }
+  source_.reset();
   for (const auto& [offer, mime_types] : offers_) {
     wl_data_offer_destroy(offer);
-  }
-  if (wl_data_device_get_version(device_) >= kMinDeviceReleaseVersion) {
-    wl_data_device_release(device_);
-  } else {
-    wl_data_device_destroy(device_);
   }
 }
 
@@ -123,17 +115,14 @@ bool WaylandClipboard::SetText(const std::string& text) {
     return false;
   }
 
-  wl_data_source* source = wl_data_device_manager_create_data_source(manager_);
+  WlDataSource source(wl_data_device_manager_create_data_source(manager_));
   for (const char* type : kTextMimeTypes) {
-    wl_data_source_offer(source, type);
+    wl_data_source_offer(source.get(), type);
   }
-  wl_data_source_add_listener(source, &kSourceListener, this);
-  wl_data_device_set_selection(device_, source, serial);
+  wl_data_source_add_listener(source.get(), &kSourceListener, this);
+  wl_data_device_set_selection(device_.get(), source.get(), serial);
 
-  if (source_ != nullptr) {
-    wl_data_source_destroy(source_);
-  }
-  source_ = source;
+  source_ = std::move(source);
   text_ = std::make_shared<const std::string>(text);
   return true;
 }
@@ -346,7 +335,7 @@ void WaylandClipboard::SourceSend(void* data,
                                   int32_t fd) {
   auto* self = static_cast<WaylandClipboard*>(data);
   fml::UniqueFD owned_fd(fd);
-  if (source != self->source_) {
+  if (source != self->source_.get()) {
     return;
   }
   int flags = fcntl(fd, F_GETFL);
@@ -362,11 +351,12 @@ void WaylandClipboard::SourceSend(void* data,
 void WaylandClipboard::SourceCancelled(void* data, wl_data_source* source) {
   // Another application has set the clipboard.
   auto* self = static_cast<WaylandClipboard*>(data);
-  if (source == self->source_) {
-    self->source_ = nullptr;
+  if (source == self->source_.get()) {
+    self->source_.reset();
     self->text_.reset();
+  } else {
+    wl_data_source_destroy(source);
   }
-  wl_data_source_destroy(source);
 }
 
 void WaylandClipboard::SourceDndDropPerformed(void* data,

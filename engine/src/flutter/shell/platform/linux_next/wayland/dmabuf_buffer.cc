@@ -65,17 +65,15 @@ bool DmabufBuffer::Initialize(VulkanDevice* vulkan,
   }
 
   uint64_t modifier = image_->modifier();
-  zwp_linux_buffer_params_v1* params =
-      zwp_linux_dmabuf_v1_create_params(dmabuf);
+  ZwpLinuxBufferParamsV1 params(zwp_linux_dmabuf_v1_create_params(dmabuf));
   for (size_t i = 0; i < image_->n_planes(); i++) {
     const GpuDevice::DmabufPlane& plane = image_->planes()[i];
-    zwp_linux_buffer_params_v1_add(params, plane.fd, i, plane.offset,
+    zwp_linux_buffer_params_v1_add(params.get(), plane.fd, i, plane.offset,
                                    plane.stride, modifier >> 32,
                                    modifier & 0xffffffff);
   }
-  SetBuffer(zwp_linux_buffer_params_v1_create_immed(params, width(), height(),
-                                                    kFormat, 0));
-  zwp_linux_buffer_params_v1_destroy(params);
+  SetBuffer(WlBuffer(zwp_linux_buffer_params_v1_create_immed(
+      params.get(), width(), height(), kFormat, 0)));
 
   return true;
 }

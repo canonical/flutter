@@ -16,9 +16,7 @@
 #include "flutter/shell/platform/linux_next/event_loop.h"
 #include "flutter/shell/platform/linux_next/input_handler.h"
 #include "flutter/shell/platform/linux_next/key_event_converter.h"
-#include "flutter/shell/platform/linux_next/third_party/wayland_protocols/cursor-shape-v1-client-protocol.h"
-#include "flutter/shell/platform/linux_next/third_party/wayland_protocols/pointer-gestures-unstable-v1-client-protocol.h"
-#include "flutter/shell/platform/linux_next/third_party/wayland_protocols/wayland-client-protocol.h"
+#include "flutter/shell/platform/linux_next/wayland/wayland_object.h"
 #include "flutter/shell/platform/linux_next/wayland/wayland_text_input.h"
 #include "flutter/shell/platform/linux_next/xkb.h"
 
@@ -32,14 +30,14 @@ class WaylandSeat {
   // nullptr, in which case there is no input method. |pointer_gestures| may
   // be nullptr, in which case there are no touchpad gestures. |event_loop| is
   // used to repeat keys and must outlive the seat.
-  WaylandSeat(wl_seat* seat,
+  WaylandSeat(WlSeat seat,
               wp_cursor_shape_manager_v1* cursor_shape_manager,
               zwp_text_input_manager_v3* text_input_manager,
               zwp_pointer_gestures_v1* pointer_gestures,
               EventLoop* event_loop);
   ~WaylandSeat();
 
-  wl_seat* seat() const { return seat_; }
+  wl_seat* seat() const { return seat_.get(); }
 
   // Sends input events over |surface| to |handler|, or stops sending them if
   // |handler| is nullptr.
@@ -237,20 +235,20 @@ class WaylandSeat {
   void ReleaseTouch();
   void ReleaseKeyboard();
 
-  wl_seat* seat_;
+  WlSeat seat_;
   wp_cursor_shape_manager_v1* cursor_shape_manager_;
   zwp_pointer_gestures_v1* pointer_gestures_;
   EventLoop* event_loop_;
-  wl_pointer* pointer_ = nullptr;
-  wp_cursor_shape_device_v1* cursor_shape_device_ = nullptr;
-  zwp_pointer_gesture_pinch_v1* pinch_ = nullptr;
+  WlPointer pointer_;
+  WpCursorShapeDeviceV1 cursor_shape_device_;
+  ZwpPointerGesturePinchV1 pinch_;
   // The surface the pinch gesture in progress started in.
   wl_surface* pinch_focus_ = nullptr;
   // nullptr if the compositor doesn't support hold gestures.
-  zwp_pointer_gesture_hold_v1* hold_ = nullptr;
+  ZwpPointerGestureHoldV1 hold_;
   // The surface the hold gesture in progress started in.
   wl_surface* hold_focus_ = nullptr;
-  wl_touch* touch_ = nullptr;
+  WlTouch touch_;
 
   std::map<wl_surface*, InputHandler*> handlers_;
 
@@ -269,7 +267,7 @@ class WaylandSeat {
   // Surfaces that have received touch events in the current frame.
   std::set<wl_surface*> touch_frame_surfaces_;
 
-  wl_keyboard* keyboard_ = nullptr;
+  WlKeyboard keyboard_;
   std::map<wl_surface*, KeyboardHandler*> keyboard_handlers_;
 
   // The keymap and state, or nullptr if no keymap has been received.

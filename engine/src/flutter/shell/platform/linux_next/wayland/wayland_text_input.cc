@@ -18,11 +18,7 @@ const zwp_text_input_v3_listener WaylandTextInput::kListener = {
 WaylandTextInput::WaylandTextInput(zwp_text_input_manager_v3* manager,
                                    wl_seat* seat)
     : text_input_(zwp_text_input_manager_v3_get_text_input(manager, seat)) {
-  zwp_text_input_v3_add_listener(text_input_, &kListener, this);
-}
-
-WaylandTextInput::~WaylandTextInput() {
-  zwp_text_input_v3_destroy(text_input_);
+  zwp_text_input_v3_add_listener(text_input_.get(), &kListener, this);
 }
 
 void WaylandTextInput::SetHandler(wl_surface* surface,
@@ -44,27 +40,27 @@ void WaylandTextInput::SetHandler(wl_surface* surface,
 }
 
 void WaylandTextInput::Enable() {
-  zwp_text_input_v3_enable(text_input_);
+  zwp_text_input_v3_enable(text_input_.get());
 }
 
 void WaylandTextInput::Disable() {
-  zwp_text_input_v3_disable(text_input_);
+  zwp_text_input_v3_disable(text_input_.get());
 }
 
 void WaylandTextInput::SetSurroundingText(const std::string& text,
                                           int32_t cursor,
                                           int32_t anchor,
                                           bool from_input_method) {
-  zwp_text_input_v3_set_surrounding_text(text_input_, text.c_str(), cursor,
-                                         anchor);
+  zwp_text_input_v3_set_surrounding_text(text_input_.get(), text.c_str(),
+                                         cursor, anchor);
   zwp_text_input_v3_set_text_change_cause(
-      text_input_, from_input_method
-                       ? ZWP_TEXT_INPUT_V3_CHANGE_CAUSE_INPUT_METHOD
-                       : ZWP_TEXT_INPUT_V3_CHANGE_CAUSE_OTHER);
+      text_input_.get(), from_input_method
+                             ? ZWP_TEXT_INPUT_V3_CHANGE_CAUSE_INPUT_METHOD
+                             : ZWP_TEXT_INPUT_V3_CHANGE_CAUSE_OTHER);
 }
 
 void WaylandTextInput::SetContentType(const ContentType& content_type) {
-  zwp_text_input_v3_set_content_type(text_input_, content_type.hint,
+  zwp_text_input_v3_set_content_type(text_input_.get(), content_type.hint,
                                      content_type.purpose);
 }
 
@@ -72,11 +68,12 @@ void WaylandTextInput::SetCursorRectangle(int32_t x,
                                           int32_t y,
                                           int32_t width,
                                           int32_t height) {
-  zwp_text_input_v3_set_cursor_rectangle(text_input_, x, y, width, height);
+  zwp_text_input_v3_set_cursor_rectangle(text_input_.get(), x, y, width,
+                                         height);
 }
 
 void WaylandTextInput::Commit() {
-  zwp_text_input_v3_commit(text_input_);
+  zwp_text_input_v3_commit(text_input_.get());
   commit_count_++;
 }
 

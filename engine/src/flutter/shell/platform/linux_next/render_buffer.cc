@@ -6,6 +6,8 @@
 
 #include <GLES2/gl2ext.h>
 
+#include <utility>
+
 #include "flutter/fml/logging.h"
 
 namespace flutter {
@@ -20,9 +22,6 @@ RenderBuffer::RenderBuffer(EGLManager* egl, int width, int height)
     : egl_(egl), width_(width), height_(height) {}
 
 RenderBuffer::~RenderBuffer() {
-  if (buffer_ != nullptr) {
-    wl_buffer_destroy(buffer_);
-  }
   if (egl_->IsRenderContextCurrent()) {
     if (framebuffer_ != 0) {
       glDeleteFramebuffers(1, &framebuffer_);
@@ -65,9 +64,9 @@ bool RenderBuffer::CreateFramebuffer(GLenum color_target,
   return true;
 }
 
-void RenderBuffer::SetBuffer(wl_buffer* buffer) {
-  buffer_ = buffer;
-  wl_buffer_add_listener(buffer_, &kBufferListener, this);
+void RenderBuffer::SetBuffer(WlBuffer buffer) {
+  buffer_ = std::move(buffer);
+  wl_buffer_add_listener(buffer_.get(), &kBufferListener, this);
 }
 
 void RenderBuffer::BufferRelease(void* data, wl_buffer* buffer) {

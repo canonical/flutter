@@ -15,7 +15,7 @@
 #include "flutter/fml/unique_fd.h"
 #include "flutter/shell/platform/linux_next/clipboard.h"
 #include "flutter/shell/platform/linux_next/event_loop.h"
-#include "flutter/shell/platform/linux_next/third_party/wayland_protocols/wayland-client-protocol.h"
+#include "flutter/shell/platform/linux_next/wayland/wayland_object.h"
 #include "flutter/shell/platform/linux_next/wayland/wayland_seat.h"
 
 namespace flutter {
@@ -122,7 +122,7 @@ class WaylandClipboard : public Clipboard {
   wl_data_device_manager* manager_;
   WaylandSeat* seat_;
   EventLoop* loop_;
-  wl_data_device* device_ = nullptr;
+  WlDataDevice device_;
 
   // The MIME types of the offers from other applications.
   std::map<wl_data_offer*, std::vector<std::string>> offers_;
@@ -132,7 +132,7 @@ class WaylandClipboard : public Clipboard {
   wl_data_offer* drag_offer_ = nullptr;
 
   // The clipboard contents while owned by this application.
-  wl_data_source* source_ = nullptr;
+  WlDataSource source_;
   std::shared_ptr<const std::string> text_;
 
   // Transfers in progress, by ID.

@@ -10,7 +10,7 @@
 
 #include "flutter/fml/macros.h"
 #include "flutter/fml/unique_fd.h"
-#include "flutter/shell/platform/linux_next/third_party/wayland_protocols/linux-drm-syncobj-v1-client-protocol.h"
+#include "flutter/shell/platform/linux_next/wayland/wayland_object.h"
 
 namespace flutter {
 
@@ -30,7 +30,7 @@ class DrmTimeline {
   ~DrmTimeline();
 
   // The compositor's handle for this timeline.
-  wp_linux_drm_syncobj_timeline_v1* timeline() const { return timeline_; }
+  wp_linux_drm_syncobj_timeline_v1* timeline() const { return timeline_.get(); }
 
   // Sets |point| to be signalled when |sync_file| signals.
   bool ImportSyncFile(uint64_t point, const fml::UniqueFD& sync_file);
@@ -71,7 +71,7 @@ class DrmTimeline {
   // points, as the kernel only converts sync files to binary syncobjs.
   uint32_t binary_handle_ = 0;
 
-  wp_linux_drm_syncobj_timeline_v1* timeline_ = nullptr;
+  WpLinuxDrmSyncobjTimelineV1 timeline_;
 
   FML_DISALLOW_COPY_AND_ASSIGN(DrmTimeline);
 };

@@ -10,8 +10,7 @@
 #include <string>
 
 #include "flutter/fml/macros.h"
-#include "flutter/shell/platform/linux_next/third_party/wayland_protocols/wayland-client-protocol.h"
-#include "flutter/shell/platform/linux_next/third_party/wayland_protocols/xdg-output-unstable-v1-client-protocol.h"
+#include "flutter/shell/platform/linux_next/wayland/wayland_object.h"
 
 namespace flutter {
 
@@ -23,9 +22,8 @@ class WaylandOutput {
  public:
   // Takes ownership of |output|, which is the global with registry name |id|.
   WaylandOutput(uint32_t id,
-                wl_output* output,
+                WlOutput output,
                 std::function<void()> changed_callback);
-  ~WaylandOutput();
 
   // Gets the logical size of the output from |manager|, which may be
   // nullptr.
@@ -35,7 +33,7 @@ class WaylandOutput {
   // connection.
   uint32_t id() const { return id_; }
 
-  wl_output* output() const { return output_; }
+  wl_output* output() const { return output_.get(); }
 
   // True once the compositor has sent all the properties of the output.
   bool ready() const { return ready_; }
@@ -118,8 +116,8 @@ class WaylandOutput {
   static const zxdg_output_v1_listener kXdgOutputListener;
 
   uint32_t id_;
-  wl_output* output_;
-  zxdg_output_v1* xdg_output_ = nullptr;
+  WlOutput output_;
+  ZxdgOutputV1 xdg_output_;
   std::function<void()> changed_callback_;
 
   State pending_;

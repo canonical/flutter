@@ -133,6 +133,7 @@ source_set("flutter_linux_sources") {
     "wayland/shm_buffer.h",
     "wayland/title_renderer.h",
     "wayland/wayland_display.h",
+    "wayland/wayland_object.h",
     "wayland/wayland_platform_view.h",
     "wayland/wayland_seat.h",
     "wayland/wayland_text_input.h",

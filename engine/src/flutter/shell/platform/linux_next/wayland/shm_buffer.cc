@@ -82,10 +82,9 @@ bool ShmBuffer::Initialize(wl_shm* shm, bool depth_stencil) {
     return false;
   }
 
-  wl_shm_pool* pool = wl_shm_create_pool(shm, fd.get(), size_);
-  SetBuffer(wl_shm_pool_create_buffer(pool, 0, width(), height(), stride,
-                                      WL_SHM_FORMAT_ARGB8888));
-  wl_shm_pool_destroy(pool);
+  WlShmPool pool(wl_shm_create_pool(shm, fd.get(), size_));
+  SetBuffer(WlBuffer(wl_shm_pool_create_buffer(
+      pool.get(), 0, width(), height(), stride, WL_SHM_FORMAT_ARGB8888)));
   return true;
 }
 

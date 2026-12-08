@@ -13,7 +13,7 @@
 
 #include "flutter/fml/macros.h"
 #include "flutter/shell/platform/linux_next/egl_manager.h"
-#include "flutter/shell/platform/linux_next/third_party/wayland_protocols/wayland-client-protocol.h"
+#include "flutter/shell/platform/linux_next/wayland/wayland_object.h"
 
 namespace flutter {
 
@@ -54,7 +54,7 @@ class RenderBuffer {
   virtual bool PrepareToPresent() = 0;
 
   // The Wayland buffer to attach to a surface.
-  wl_buffer* buffer() const { return buffer_; }
+  wl_buffer* buffer() const { return buffer_.get(); }
 
   // True from when the buffer is committed to a surface until the compositor
   // releases it.
@@ -72,8 +72,8 @@ class RenderBuffer {
   // true a depth/stencil attachment is added.
   bool CreateFramebuffer(GLenum color_target, GLuint color, bool depth_stencil);
 
-  // Sets the Wayland buffer, which this object takes ownership of.
-  void SetBuffer(wl_buffer* buffer);
+  // Sets the Wayland buffer.
+  void SetBuffer(WlBuffer buffer);
 
   EGLManager* egl() const { return egl_; }
 
@@ -87,7 +87,7 @@ class RenderBuffer {
   int height_;
   GLuint depth_stencil_ = 0;
   GLuint framebuffer_ = 0;
-  wl_buffer* buffer_ = nullptr;
+  WlBuffer buffer_;
   std::atomic<bool> busy_ = false;
 
   FML_DISALLOW_COPY_AND_ASSIGN(RenderBuffer);

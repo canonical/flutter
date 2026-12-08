@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <chrono>
 #include <ctime>
+#include <utility>
 
 namespace flutter {
 
@@ -98,28 +99,23 @@ const wl_keyboard_listener WaylandSeat::kKeyboardListener = {
     .repeat_info = KeyboardRepeatInfo,
 };
 
-WaylandSeat::WaylandSeat(wl_seat* seat,
+WaylandSeat::WaylandSeat(WlSeat seat,
                          wp_cursor_shape_manager_v1* cursor_shape_manager,
                          zwp_text_input_manager_v3* text_input_manager,
                          zwp_pointer_gestures_v1* pointer_gestures,
                          EventLoop* event_loop)
-    : seat_(seat),
+    : seat_(std::move(seat)),
       cursor_shape_manager_(cursor_shape_manager),
       pointer_gestures_(pointer_gestures),
       event_loop_(event_loop) {
-  wl_seat_add_listener(seat_, &kSeatListener, this);
+  wl_seat_add_listener(seat_.get(), &kSeatListener, this);
   if (text_input_manager != nullptr) {
-    text_input_ = std::make_unique<WaylandTextInput>(text_input_manager, seat_);
+    text_input_ =
+        std::make_unique<WaylandTextInput>(text_input_manager, seat_.get());
   }
 }
 
-WaylandSeat::~WaylandSeat() {
-  text_input_.reset();
-  ReleaseKeyboard();
-  ReleaseTouch();
-  ReleasePointer();
-  wl_seat_destroy(seat_);
-}
+WaylandSeat::~WaylandSeat() = default;
 
 void WaylandSeat::SetInputHandler(wl_surface* surface, InputHandler* handler) {
   if (handler != nullptr) {
@@ -168,17 +164,17 @@ void WaylandSeat::SetCursor(uint32_t shape) {
     return;
   }
   if (shape == kHiddenCursorShape) {
-    wl_pointer_set_cursor(pointer_, enter_serial_, nullptr, 0, 0);
+    wl_pointer_set_cursor(pointer_.get(), enter_serial_, nullptr, 0, 0);
     return;
   }
   if (cursor_shape_manager_ == nullptr) {
     return;
   }
   if (cursor_shape_device_ == nullptr) {
-    cursor_shape_device_ =
-        wp_cursor_shape_manager_v1_get_pointer(cursor_shape_manager_, pointer_);
+    cursor_shape_device_.reset(wp_cursor_shape_manager_v1_get_pointer(
+        cursor_shape_manager_, pointer_.get()));
   }
-  wp_cursor_shape_device_v1_set_shape(cursor_shape_device_, enter_serial_,
+  wp_cursor_shape_device_v1_set_shape(cursor_shape_device_.get(), enter_serial_,
                                       shape);
 }
 
@@ -248,43 +244,25 @@ void WaylandSeat::RepeatKey(uint64_t generation,
 }
 
 void WaylandSeat::ReleasePointer() {
-  if (pinch_ != nullptr) {
-    zwp_pointer_gesture_pinch_v1_destroy(pinch_);
-    pinch_ = nullptr;
-  }
+  pinch_.reset();
   pinch_focus_ = nullptr;
-  if (hold_ != nullptr) {
-    zwp_pointer_gesture_hold_v1_destroy(hold_);
-    hold_ = nullptr;
-  }
+  hold_.reset();
   hold_focus_ = nullptr;
-  if (cursor_shape_device_ != nullptr) {
-    wp_cursor_shape_device_v1_destroy(cursor_shape_device_);
-    cursor_shape_device_ = nullptr;
-  }
-  if (pointer_ != nullptr) {
-    wl_pointer_release(pointer_);
-    pointer_ = nullptr;
-  }
+  cursor_shape_device_.reset();
+  pointer_.reset();
   pointer_focus_ = nullptr;
   has_scroll_ = false;
 }
 
 void WaylandSeat::ReleaseTouch() {
-  if (touch_ != nullptr) {
-    wl_touch_release(touch_);
-    touch_ = nullptr;
-  }
+  touch_.reset();
   touch_focus_.clear();
   touch_frame_surfaces_.clear();
 }
 
 void WaylandSeat::ReleaseKeyboard() {
   StopRepeat();
-  if (keyboard_ != nullptr) {
-    wl_keyboard_release(keyboard_);
-    keyboard_ = nullptr;
-  }
+  keyboard_.reset();
   keyboard_focus_ = nullptr;
   xkb_keyboard_.reset();
   key_resolver_.Reset();
@@ -297,19 +275,19 @@ void WaylandSeat::SeatCapabilities(void* data,
 
   bool has_pointer = (capabilities & WL_SEAT_CAPABILITY_POINTER) != 0;
   if (has_pointer && self->pointer_ == nullptr) {
-    self->pointer_ = wl_seat_get_pointer(seat);
-    wl_pointer_add_listener(self->pointer_, &kPointerListener, self);
+    self->pointer_.reset(wl_seat_get_pointer(seat));
+    wl_pointer_add_listener(self->pointer_.get(), &kPointerListener, self);
     if (self->pointer_gestures_ != nullptr) {
-      self->pinch_ = zwp_pointer_gestures_v1_get_pinch_gesture(
-          self->pointer_gestures_, self->pointer_);
-      zwp_pointer_gesture_pinch_v1_add_listener(self->pinch_, &kPinchListener,
-                                                self);
+      self->pinch_.reset(zwp_pointer_gestures_v1_get_pinch_gesture(
+          self->pointer_gestures_, self->pointer_.get()));
+      zwp_pointer_gesture_pinch_v1_add_listener(self->pinch_.get(),
+                                                &kPinchListener, self);
       if (zwp_pointer_gestures_v1_get_version(self->pointer_gestures_) >=
           ZWP_POINTER_GESTURES_V1_GET_HOLD_GESTURE_SINCE_VERSION) {
-        self->hold_ = zwp_pointer_gestures_v1_get_hold_gesture(
-            self->pointer_gestures_, self->pointer_);
-        zwp_pointer_gesture_hold_v1_add_listener(self->hold_, &kHoldListener,
-                                                 self);
+        self->hold_.reset(zwp_pointer_gestures_v1_get_hold_gesture(
+            self->pointer_gestures_, self->pointer_.get()));
+        zwp_pointer_gesture_hold_v1_add_listener(self->hold_.get(),
+                                                 &kHoldListener, self);
       }
     }
   } else if (!has_pointer && self->pointer_ != nullptr) {
@@ -331,17 +309,17 @@ void WaylandSeat::SeatCapabilities(void* data,
 
   bool has_touch = (capabilities & WL_SEAT_CAPABILITY_TOUCH) != 0;
   if (has_touch && self->touch_ == nullptr) {
-    self->touch_ = wl_seat_get_touch(seat);
-    wl_touch_add_listener(self->touch_, &kTouchListener, self);
+    self->touch_.reset(wl_seat_get_touch(seat));
+    wl_touch_add_listener(self->touch_.get(), &kTouchListener, self);
   } else if (!has_touch && self->touch_ != nullptr) {
-    TouchCancel(self, self->touch_);
+    TouchCancel(self, self->touch_.get());
     self->ReleaseTouch();
   }
 
   bool has_keyboard = (capabilities & WL_SEAT_CAPABILITY_KEYBOARD) != 0;
   if (has_keyboard && self->keyboard_ == nullptr) {
-    self->keyboard_ = wl_seat_get_keyboard(seat);
-    wl_keyboard_add_listener(self->keyboard_, &kKeyboardListener, self);
+    self->keyboard_.reset(wl_seat_get_keyboard(seat));
+    wl_keyboard_add_listener(self->keyboard_.get(), &kKeyboardListener, self);
   } else if (!has_keyboard && self->keyboard_ != nullptr) {
     KeyboardHandler* handler = self->KeyboardHandlerFor(self->keyboard_focus_);
     self->ReleaseKeyboard();

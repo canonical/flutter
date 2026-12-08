@@ -27,6 +27,7 @@
 #include "flutter/shell/platform/linux_next/vulkan_device.h"
 #include "flutter/shell/platform/linux_next/wayland/drm_timeline.h"
 #include "flutter/shell/platform/linux_next/wayland/wayland_display.h"
+#include "flutter/shell/platform/linux_next/wayland/wayland_object.h"
 #include "flutter/shell/platform/linux_next/window.h"
 
 namespace flutter {
@@ -254,7 +255,7 @@ class Compositor {
 
   // Events for buffers are on a separate queue so they can be processed on
   // the raster thread independently of the platform thread.
-  wl_event_queue* queue_ = nullptr;
+  WlEventQueue queue_;
   zwp_linux_dmabuf_v1* dmabuf_wrapper_ = nullptr;
   wl_shm* shm_wrapper_ = nullptr;
 

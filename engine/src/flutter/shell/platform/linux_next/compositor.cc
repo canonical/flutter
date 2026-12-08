@@ -165,10 +165,10 @@ Compositor::Compositor(GpuDevice* gpu,
       buffer_modifier_(DRM_FORMAT_MOD_INVALID) {
   const char* unsupported_reason = nullptr;
   if (display_ != nullptr) {
-    queue_ = wl_display_create_queue(display_->display());
+    queue_.reset(wl_display_create_queue(display_->display()));
     shm_wrapper_ =
         static_cast<wl_shm*>(wl_proxy_create_wrapper(display_->shm()));
-    wl_proxy_set_queue(reinterpret_cast<wl_proxy*>(shm_wrapper_), queue_);
+    wl_proxy_set_queue(reinterpret_cast<wl_proxy*>(shm_wrapper_), queue_.get());
 
     if (display_->dmabuf() == nullptr) {
       unsupported_reason = "the Wayland compositor does not support it";
@@ -200,7 +200,8 @@ Compositor::Compositor(GpuDevice* gpu,
   use_dmabuf_ = true;
   dmabuf_wrapper_ = static_cast<zwp_linux_dmabuf_v1*>(
       wl_proxy_create_wrapper(display_->dmabuf()));
-  wl_proxy_set_queue(reinterpret_cast<wl_proxy*>(dmabuf_wrapper_), queue_);
+  wl_proxy_set_queue(reinterpret_cast<wl_proxy*>(dmabuf_wrapper_),
+                     queue_.get());
 
   explicit_sync_ =
       display_->syncobj_manager() != nullptr && gpu_->supports_explicit_sync();
@@ -231,9 +232,6 @@ Compositor::~Compositor() {
   }
   if (shm_wrapper_ != nullptr) {
     wl_proxy_wrapper_destroy(shm_wrapper_);
-  }
-  if (queue_ != nullptr) {
-    wl_event_queue_destroy(queue_);
   }
 }
 
@@ -817,7 +815,7 @@ void Compositor::DispatchBufferEvents() {
   if (queue_ == nullptr) {
     return;
   }
-  wl_display_dispatch_queue_pending(display_->display(), queue_);
+  wl_display_dispatch_queue_pending(display_->display(), queue_.get());
 }
 
 bool Compositor::WaitForBufferEvents(int timeout_ms) {
@@ -825,8 +823,8 @@ bool Compositor::WaitForBufferEvents(int timeout_ms) {
     return false;
   }
   wl_display* display = display_->display();
-  while (wl_display_prepare_read_queue(display, queue_) != 0) {
-    if (wl_display_dispatch_queue_pending(display, queue_) < 0) {
+  while (wl_display_prepare_read_queue(display, queue_.get()) != 0) {
+    if (wl_display_dispatch_queue_pending(display, queue_.get()) < 0) {
       return false;
     }
   }
@@ -841,7 +839,7 @@ bool Compositor::WaitForBufferEvents(int timeout_ms) {
   if (wl_display_read_events(display) < 0) {
     return false;
   }
-  return wl_display_dispatch_queue_pending(display, queue_) >= 0;
+  return wl_display_dispatch_queue_pending(display, queue_.get()) >= 0;
 }
 
 }  // namespace flutter

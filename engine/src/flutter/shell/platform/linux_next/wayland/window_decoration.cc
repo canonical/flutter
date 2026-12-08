@@ -53,11 +53,11 @@ constexpr Stroke kRestoreIcon[] = {
     {6, 3, 13, 3}, {13, 3, 13, 10}, {6, 3, 6, 6},    {10, 10, 13, 10}};
 constexpr Stroke kCloseIcon[] = {{4, 4, 12, 12}, {12, 4, 4, 12}};
 
-wl_region* CreateRegion(wl_compositor* compositor,
-                        const std::vector<LogicalRect>& rects) {
-  wl_region* region = wl_compositor_create_region(compositor);
+WlRegion CreateRegion(wl_compositor* compositor,
+                      const std::vector<LogicalRect>& rects) {
+  WlRegion region(wl_compositor_create_region(compositor));
   for (const LogicalRect& r : rects) {
-    wl_region_add(region, r.x, r.y, r.width, r.height);
+    wl_region_add(region.get(), r.x, r.y, r.width, r.height);
   }
   return region;
 }
@@ -89,56 +89,52 @@ bool DecorationFrame::Uses(const RenderBuffer* buffer) const {
 WindowDecoration::Piece::Piece(WindowDecoration* decoration, wl_surface* parent)
     : decoration_(decoration) {
   WaylandDisplay* display = decoration_->display_;
-  surface_ = wl_compositor_create_surface(display->compositor());
-  subsurface_ = wl_subcompositor_get_subsurface(display->subcompositor(),
-                                                surface_, parent);
+  surface_.reset(wl_compositor_create_surface(display->compositor()));
+  subsurface_.reset(wl_subcompositor_get_subsurface(display->subcompositor(),
+                                                    surface_.get(), parent));
   // Changes are applied with the content, so resizes are atomic.
-  wl_subsurface_set_sync(subsurface_);
-  wl_subsurface_place_below(subsurface_, parent);
-  wl_surface_set_buffer_transform(surface_, WL_OUTPUT_TRANSFORM_FLIPPED_180);
+  wl_subsurface_set_sync(subsurface_.get());
+  wl_subsurface_place_below(subsurface_.get(), parent);
+  wl_surface_set_buffer_transform(surface_.get(),
+                                  WL_OUTPUT_TRANSFORM_FLIPPED_180);
   if (display->viewporter() != nullptr) {
-    viewport_ = wp_viewporter_get_viewport(display->viewporter(), surface_);
+    viewport_.reset(
+        wp_viewporter_get_viewport(display->viewporter(), surface_.get()));
   }
   if (display->seat() != nullptr) {
-    display->seat()->SetInputHandler(surface_, this);
+    display->seat()->SetInputHandler(surface_.get(), this);
   }
 }
 
 WindowDecoration::Piece::~Piece() {
   WaylandDisplay* display = decoration_->display_;
   if (display->seat() != nullptr) {
-    display->seat()->SetInputHandler(surface_, nullptr);
+    display->seat()->SetInputHandler(surface_.get(), nullptr);
   }
-  if (viewport_ != nullptr) {
-    wp_viewport_destroy(viewport_);
-  }
-  wl_subsurface_destroy(subsurface_);
-  wl_surface_destroy(surface_);
 }
 
 void WindowDecoration::Piece::Apply(const DecorationFrame::Piece& piece) {
   if (piece.buffer == nullptr) {
-    wl_surface_attach(surface_, nullptr, 0, 0);
-    wl_surface_commit(surface_);
+    wl_surface_attach(surface_.get(), nullptr, 0, 0);
+    wl_surface_commit(surface_.get());
     return;
   }
   wl_compositor* compositor = decoration_->display_->compositor();
   piece.buffer->set_busy(true);
-  wl_subsurface_set_position(subsurface_, piece.surface.x, piece.surface.y);
-  wl_surface_attach(surface_, piece.buffer->buffer(), 0, 0);
-  wl_surface_damage_buffer(surface_, 0, 0, piece.buffer->width(),
+  wl_subsurface_set_position(subsurface_.get(), piece.surface.x,
+                             piece.surface.y);
+  wl_surface_attach(surface_.get(), piece.buffer->buffer(), 0, 0);
+  wl_surface_damage_buffer(surface_.get(), 0, 0, piece.buffer->width(),
                            piece.buffer->height());
   if (viewport_ != nullptr) {
-    wp_viewport_set_destination(viewport_, piece.surface.width,
+    wp_viewport_set_destination(viewport_.get(), piece.surface.width,
                                 piece.surface.height);
   }
-  wl_region* input = CreateRegion(compositor, piece.input);
-  wl_surface_set_input_region(surface_, input);
-  wl_region_destroy(input);
-  wl_region* opaque = CreateRegion(compositor, piece.opaque);
-  wl_surface_set_opaque_region(surface_, opaque);
-  wl_region_destroy(opaque);
-  wl_surface_commit(surface_);
+  wl_surface_set_input_region(surface_.get(),
+                              CreateRegion(compositor, piece.input).get());
+  wl_surface_set_opaque_region(surface_.get(),
+                               CreateRegion(compositor, piece.opaque).get());
+  wl_surface_commit(surface_.get());
 }
 
 void WindowDecoration::Piece::FreeUnusedBuffers() {

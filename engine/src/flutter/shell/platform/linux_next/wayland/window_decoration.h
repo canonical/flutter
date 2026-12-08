@@ -14,9 +14,9 @@
 
 #include "flutter/fml/macros.h"
 #include "flutter/shell/platform/linux_next/platform_view_geometry.h"
-#include "flutter/shell/platform/linux_next/third_party/wayland_protocols/wayland-client-protocol.h"
 #include "flutter/shell/platform/linux_next/wayland/decoration_renderer.h"
 #include "flutter/shell/platform/linux_next/wayland/wayland_display.h"
+#include "flutter/shell/platform/linux_next/wayland/wayland_object.h"
 #include "flutter/shell/platform/linux_next/wayland/wayland_seat.h"
 
 namespace flutter {
@@ -198,11 +198,13 @@ class WindowDecoration : public InputHandler {
 
    private:
     WindowDecoration* decoration_;
-    wl_surface* surface_ = nullptr;
-    wl_subsurface* subsurface_ = nullptr;
-    wp_viewport* viewport_ = nullptr;
     LogicalRect rect_;
+    // Declared before the surface objects, so the buffers are destroyed
+    // after them.
     std::vector<std::unique_ptr<RenderBuffer>> buffers_;
+    WlSurface surface_;
+    WlSubsurface subsurface_;
+    WpViewport viewport_;
 
     FML_DISALLOW_COPY_AND_ASSIGN(Piece);
   };

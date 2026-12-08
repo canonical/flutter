@@ -18,22 +18,8 @@
 #include "flutter/fml/macros.h"
 #include "flutter/shell/platform/linux_next/event_loop.h"
 #include "flutter/shell/platform/linux_next/native_display.h"
-#include "flutter/shell/platform/linux_next/third_party/wayland_protocols/alpha-modifier-v1-client-protocol.h"
-#include "flutter/shell/platform/linux_next/third_party/wayland_protocols/fifo-v1-client-protocol.h"
-#include "flutter/shell/platform/linux_next/third_party/wayland_protocols/fractional-scale-v1-client-protocol.h"
-#include "flutter/shell/platform/linux_next/third_party/wayland_protocols/linux-dmabuf-v1-client-protocol.h"
-#include "flutter/shell/platform/linux_next/third_party/wayland_protocols/linux-drm-syncobj-v1-client-protocol.h"
-#include "flutter/shell/platform/linux_next/third_party/wayland_protocols/pointer-gestures-unstable-v1-client-protocol.h"
-#include "flutter/shell/platform/linux_next/third_party/wayland_protocols/presentation-time-client-protocol.h"
-#include "flutter/shell/platform/linux_next/third_party/wayland_protocols/viewporter-client-protocol.h"
-#include "flutter/shell/platform/linux_next/third_party/wayland_protocols/wayland-client-protocol.h"
-#include "flutter/shell/platform/linux_next/third_party/wayland_protocols/xdg-activation-v1-client-protocol.h"
-#include "flutter/shell/platform/linux_next/third_party/wayland_protocols/xdg-decoration-unstable-v1-client-protocol.h"
-#include "flutter/shell/platform/linux_next/third_party/wayland_protocols/xdg-dialog-v1-client-protocol.h"
-#include "flutter/shell/platform/linux_next/third_party/wayland_protocols/xdg-output-unstable-v1-client-protocol.h"
-#include "flutter/shell/platform/linux_next/third_party/wayland_protocols/xdg-shell-client-protocol.h"
-#include "flutter/shell/platform/linux_next/third_party/wayland_protocols/xdg-system-bell-v1-client-protocol.h"
 #include "flutter/shell/platform/linux_next/wayland/wayland_clipboard.h"
+#include "flutter/shell/platform/linux_next/wayland/wayland_object.h"
 #include "flutter/shell/platform/linux_next/wayland/wayland_output.h"
 #include "flutter/shell/platform/linux_next/wayland/wayland_seat.h"
 
@@ -65,30 +51,30 @@ class WaylandDisplay : public NativeDisplay {
     uint32_t version;
   };
 
-  wl_display* display() const { return display_; }
-  wl_compositor* compositor() const { return compositor_; }
-  xdg_wm_base* wm_base() const { return wm_base_; }
-  wl_shm* shm() const { return shm_; }
+  wl_display* display() const { return display_.get(); }
+  wl_compositor* compositor() const { return compositor_.get(); }
+  xdg_wm_base* wm_base() const { return wm_base_.get(); }
+  wl_shm* shm() const { return shm_.get(); }
 
   // Optional globals, may be nullptr.
-  wl_subcompositor* subcompositor() const { return subcompositor_; }
-  zwp_linux_dmabuf_v1* dmabuf() const { return dmabuf_; }
-  wp_viewporter* viewporter() const { return viewporter_; }
+  wl_subcompositor* subcompositor() const { return subcompositor_.get(); }
+  zwp_linux_dmabuf_v1* dmabuf() const { return dmabuf_.get(); }
+  wp_viewporter* viewporter() const { return viewporter_.get(); }
   wp_fractional_scale_manager_v1* fractional_scale_manager() const {
-    return fractional_scale_manager_;
+    return fractional_scale_manager_.get();
   }
-  wp_presentation* presentation() const { return presentation_; }
-  wp_alpha_modifier_v1* alpha_modifier() const { return alpha_modifier_; }
-  wp_fifo_manager_v1* fifo_manager() const { return fifo_manager_; }
+  wp_presentation* presentation() const { return presentation_.get(); }
+  wp_alpha_modifier_v1* alpha_modifier() const { return alpha_modifier_.get(); }
+  wp_fifo_manager_v1* fifo_manager() const { return fifo_manager_.get(); }
   wp_linux_drm_syncobj_manager_v1* syncobj_manager() const {
-    return syncobj_manager_;
+    return syncobj_manager_.get();
   }
-  xdg_wm_dialog_v1* wm_dialog() const { return wm_dialog_; }
-  xdg_activation_v1* activation() const { return activation_; }
+  xdg_wm_dialog_v1* wm_dialog() const { return wm_dialog_.get(); }
+  xdg_activation_v1* activation() const { return activation_.get(); }
   zxdg_decoration_manager_v1* decoration_manager() const {
-    return decoration_manager_;
+    return decoration_manager_.get();
   }
-  xdg_system_bell_v1* system_bell() const { return system_bell_; }
+  xdg_system_bell_v1* system_bell() const { return system_bell_.get(); }
 
   // The first seat the compositor advertised, or nullptr if it has none.
   WaylandSeat* seat() const { return seat_.get(); }
@@ -156,7 +142,7 @@ class WaylandDisplay : public NativeDisplay {
   void Dispatch(bool readable) override;
 
  private:
-  WaylandDisplay(wl_display* display, EventLoop* event_loop);
+  WaylandDisplay(WlDisplay display, EventLoop* event_loop);
 
   // Binds globals and queries buffer formats. Returns false if a required
   // feature is missing.
@@ -222,34 +208,39 @@ class WaylandDisplay : public NativeDisplay {
     uint64_t modifier;
   };
 
-  wl_display* display_;
-  wl_registry* registry_ = nullptr;
-  wl_compositor* compositor_ = nullptr;
-  xdg_wm_base* wm_base_ = nullptr;
-  wl_shm* shm_ = nullptr;
-  wl_subcompositor* subcompositor_ = nullptr;
   EventLoop* event_loop_;
-  wl_seat* wl_seat_ = nullptr;
-  wp_cursor_shape_manager_v1* cursor_shape_manager_ = nullptr;
-  zwp_text_input_manager_v3* text_input_manager_ = nullptr;
-  zwp_pointer_gestures_v1* pointer_gestures_ = nullptr;
+
+  // Declared in the reverse of the order they're destroyed in, with the
+  // display first so it's disconnected last, and each object before those
+  // that use it.
+  WlDisplay display_;
+  WlRegistry registry_;
+  WlCompositor compositor_;
+  XdgWmBase wm_base_;
+  WlShm shm_;
+  WlSubcompositor subcompositor_;
+  WpCursorShapeManagerV1 cursor_shape_manager_;
+  ZwpPointerGesturesV1 pointer_gestures_;
+  ZwpTextInputManagerV3 text_input_manager_;
+  XdgWmDialogV1 wm_dialog_;
+  ZxdgDecorationManagerV1 decoration_manager_;
+  XdgActivationV1 activation_;
+  XdgSystemBellV1 system_bell_;
+  // Only held until the seat is created in |Initialize|.
+  WlSeat wl_seat_;
   std::unique_ptr<WaylandSeat> seat_;
-  wl_data_device_manager* data_device_manager_ = nullptr;
+  WlDataDeviceManager data_device_manager_;
   std::unique_ptr<WaylandClipboard> clipboard_;
-  zwp_linux_dmabuf_v1* dmabuf_ = nullptr;
-  wp_viewporter* viewporter_ = nullptr;
-  wp_fractional_scale_manager_v1* fractional_scale_manager_ = nullptr;
-  wp_presentation* presentation_ = nullptr;
-  wp_alpha_modifier_v1* alpha_modifier_ = nullptr;
-  std::vector<Protocol> protocols_;
-  wp_fifo_manager_v1* fifo_manager_ = nullptr;
-  wp_linux_drm_syncobj_manager_v1* syncobj_manager_ = nullptr;
-  xdg_wm_dialog_v1* wm_dialog_ = nullptr;
-  xdg_activation_v1* activation_ = nullptr;
-  zxdg_decoration_manager_v1* decoration_manager_ = nullptr;
-  xdg_system_bell_v1* system_bell_ = nullptr;
-  zxdg_output_manager_v1* xdg_output_manager_ = nullptr;
+  ZwpLinuxDmabufV1 dmabuf_;
+  WpViewporter viewporter_;
+  WpAlphaModifierV1 alpha_modifier_;
+  WpPresentation presentation_;
+  WpFifoManagerV1 fifo_manager_;
+  WpLinuxDrmSyncobjManagerV1 syncobj_manager_;
+  WpFractionalScaleManagerV1 fractional_scale_manager_;
+  ZxdgOutputManagerV1 xdg_output_manager_;
   std::map<uint32_t, std::unique_ptr<WaylandOutput>> outputs_;
+  std::vector<Protocol> protocols_;
 
   // The clock presentation timestamps are in.
   clockid_t presentation_clock_ = CLOCK_MONOTONIC;

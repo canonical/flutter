@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <utility>
 
 #include "flutter/fml/logging.h"
 #include "flutter/shell/platform/linux_next/wayland/wayland_window.h"
@@ -18,17 +19,14 @@ class WaylandPlatformView::WaylandBuffer : public LinuxPlatformView::Buffer {
  public:
   WaylandBuffer(std::shared_ptr<WaylandPlatformView> view,
                 const DmabufFrame& frame,
-                wl_buffer* buffer)
-      : Buffer(view, frame), view_(view.get()), buffer_(buffer) {
-    wl_buffer_add_listener(buffer_, &kListener, this);
+                WlBuffer buffer)
+      : Buffer(view, frame), view_(view.get()), buffer_(std::move(buffer)) {
+    wl_buffer_add_listener(buffer_.get(), &kListener, this);
   }
 
-  ~WaylandBuffer() override {
-    Remove();
-    wl_buffer_destroy(buffer_);
-  }
+  ~WaylandBuffer() override { Remove(); }
 
-  wl_buffer* buffer() const { return buffer_; }
+  wl_buffer* buffer() const { return buffer_.get(); }
 
  private:
   static void OnRelease(void* data, wl_buffer* buffer) {
@@ -41,7 +39,7 @@ class WaylandPlatformView::WaylandBuffer : public LinuxPlatformView::Buffer {
   };
 
   WaylandPlatformView* view_;
-  wl_buffer* buffer_;
+  WlBuffer buffer_;
 };
 
 WaylandPlatformView::WaylandPlatformView(int64_t id,
@@ -51,15 +49,6 @@ WaylandPlatformView::WaylandPlatformView(int64_t id,
 
 WaylandPlatformView::~WaylandPlatformView() {
   FML_DCHECK(window_ == nullptr);
-  if (alpha_ != nullptr) {
-    wp_alpha_modifier_surface_v1_destroy(alpha_);
-  }
-  if (viewport_ != nullptr) {
-    wp_viewport_destroy(viewport_);
-  }
-  if (surface_ != nullptr) {
-    wl_surface_destroy(surface_);
-  }
 }
 
 std::unique_ptr<LinuxPlatformView::Buffer>
@@ -78,20 +67,19 @@ WaylandPlatformView::CreateBackendBuffer(const DmabufFrame& frame) {
     return nullptr;
   }
 
-  zwp_linux_buffer_params_v1* params =
-      zwp_linux_dmabuf_v1_create_params(display_->dmabuf());
+  ZwpLinuxBufferParamsV1 params(
+      zwp_linux_dmabuf_v1_create_params(display_->dmabuf()));
   for (size_t i = 0; i < frame.planes.size(); i++) {
     const DmabufFrame::Plane& plane = frame.planes[i];
-    zwp_linux_buffer_params_v1_add(params, plane.fd, i, plane.offset,
+    zwp_linux_buffer_params_v1_add(params.get(), plane.fd, i, plane.offset,
                                    plane.stride, frame.modifier >> 32,
                                    frame.modifier & 0xffffffff);
   }
-  wl_buffer* buffer = zwp_linux_buffer_params_v1_create_immed(
-      params, frame.width, frame.height, frame.format, 0);
-  zwp_linux_buffer_params_v1_destroy(params);
+  WlBuffer buffer(zwp_linux_buffer_params_v1_create_immed(
+      params.get(), frame.width, frame.height, frame.format, 0));
   return std::make_unique<WaylandBuffer>(
       std::static_pointer_cast<WaylandPlatformView>(shared_from_this()), frame,
-      buffer);
+      std::move(buffer));
 }
 
 void WaylandPlatformView::OnPresent() {
@@ -122,18 +110,9 @@ void WaylandPlatformView::OnDispose() {
     std::scoped_lock lock(mutex_);
     attached_ = nullptr;
     mapped_ = false;
-    if (alpha_ != nullptr) {
-      wp_alpha_modifier_surface_v1_destroy(alpha_);
-      alpha_ = nullptr;
-    }
-    if (viewport_ != nullptr) {
-      wp_viewport_destroy(viewport_);
-      viewport_ = nullptr;
-    }
-    if (surface_ != nullptr) {
-      wl_surface_destroy(surface_);
-      surface_ = nullptr;
-    }
+    alpha_.reset();
+    viewport_.reset();
+    surface_.reset();
     // Without a surface the compositor no longer uses the buffers.
     released = RemoveAllUses();
   }
@@ -170,27 +149,27 @@ wl_surface* WaylandPlatformView::Show(WaylandWindow* window,
     DestroySubsurface();
   }
   if (surface_ == nullptr) {
-    surface_ = wl_compositor_create_surface(display_->compositor());
-    viewport_ = wp_viewporter_get_viewport(display_->viewporter(), surface_);
+    surface_.reset(wl_compositor_create_surface(display_->compositor()));
+    viewport_.reset(
+        wp_viewporter_get_viewport(display_->viewporter(), surface_.get()));
     if (display_->alpha_modifier() != nullptr) {
-      alpha_ = wp_alpha_modifier_v1_get_surface(display_->alpha_modifier(),
-                                                surface_);
+      alpha_.reset(wp_alpha_modifier_v1_get_surface(display_->alpha_modifier(),
+                                                    surface_.get()));
     }
     // Input goes to the Flutter view, which forwards it through the
     // framework.
-    wl_region* region = wl_compositor_create_region(display_->compositor());
-    wl_surface_set_input_region(surface_, region);
-    wl_region_destroy(region);
+    WlRegion region(wl_compositor_create_region(display_->compositor()));
+    wl_surface_set_input_region(surface_.get(), region.get());
   }
   if (subsurface_ == nullptr) {
-    subsurface_ = wl_subcompositor_get_subsurface(display_->subcompositor(),
-                                                  surface_, parent);
+    subsurface_.reset(wl_subcompositor_get_subsurface(display_->subcompositor(),
+                                                      surface_.get(), parent));
     // Changes are applied with the Flutter frame.
-    wl_subsurface_set_sync(subsurface_);
+    wl_subsurface_set_sync(subsurface_.get());
     window_ = window;
     placed_ = false;
   }
-  wl_subsurface_place_above(subsurface_, above);
+  wl_subsurface_place_above(subsurface_.get(), above);
 
   if (geometry.approximated && !warned_approximated_) {
     FML_LOG(WARNING) << "Platform view " << id()
@@ -207,7 +186,7 @@ wl_surface* WaylandPlatformView::Show(WaylandWindow* window,
   int width = static_cast<int>(std::round(geometry.rect.width));
   int height = static_cast<int>(std::round(geometry.rect.height));
   ReportSize(width, height, scale);
-  return surface_;
+  return surface_.get();
 }
 
 void WaylandPlatformView::Hide(WaylandWindow* window) {
@@ -241,10 +220,7 @@ bool WaylandPlatformView::CommitBuffer(WaylandWindow* window) {
 }
 
 void WaylandPlatformView::DestroySubsurface() {
-  if (subsurface_ != nullptr) {
-    wl_subsurface_destroy(subsurface_);
-    subsurface_ = nullptr;
-  }
+  subsurface_.reset();
   window_ = nullptr;
   shown_ = false;
   placed_ = false;
@@ -258,8 +234,8 @@ void WaylandPlatformView::Apply() {
                   geometry_.visible, scale_, &placement);
   if (!visible) {
     if (mapped_) {
-      wl_surface_attach(surface_, nullptr, 0, 0);
-      wl_surface_commit(surface_);
+      wl_surface_attach(surface_.get(), nullptr, 0, 0);
+      wl_surface_commit(surface_.get());
       attached_ = nullptr;
       mapped_ = false;
     }
@@ -267,12 +243,14 @@ void WaylandPlatformView::Apply() {
   }
 
   if (!placed_ || placement.x != placement_.x || placement.y != placement_.y) {
-    wl_subsurface_set_position(subsurface_, placement.x, placement.y);
+    wl_subsurface_set_position(subsurface_.get(), placement.x, placement.y);
   }
   if (!placed_ || !(placement == placement_)) {
-    wp_viewport_set_source(viewport_, placement.source_x, placement.source_y,
-                           placement.source_width, placement.source_height);
-    wp_viewport_set_destination(viewport_, placement.width, placement.height);
+    wp_viewport_set_source(viewport_.get(), placement.source_x,
+                           placement.source_y, placement.source_width,
+                           placement.source_height);
+    wp_viewport_set_destination(viewport_.get(), placement.width,
+                                placement.height);
   }
   placement_ = placement;
   placed_ = true;
@@ -280,15 +258,15 @@ void WaylandPlatformView::Apply() {
   double opacity = std::clamp(geometry_.opacity, 0.0, 1.0);
   if (alpha_ != nullptr && opacity != opacity_) {
     wp_alpha_modifier_surface_v1_set_multiplier(
-        alpha_, static_cast<uint32_t>(std::round(
-                    opacity * std::numeric_limits<uint32_t>::max())));
+        alpha_.get(), static_cast<uint32_t>(std::round(
+                          opacity * std::numeric_limits<uint32_t>::max())));
     opacity_ = opacity;
   }
 
   if (!mapped_ || attached_ != current_) {
-    wl_surface_attach(surface_, static_cast<WaylandBuffer*>(current_)->buffer(),
-                      0, 0);
-    wl_surface_damage_buffer(surface_, 0, 0, current_->width(),
+    wl_surface_attach(surface_.get(),
+                      static_cast<WaylandBuffer*>(current_)->buffer(), 0, 0);
+    wl_surface_damage_buffer(surface_.get(), 0, 0, current_->width(),
                              current_->height());
     // The compositor releases a buffer once, however often it is attached.
     if (!InUse(current_)) {
@@ -297,7 +275,7 @@ void WaylandPlatformView::Apply() {
     attached_ = current_;
     mapped_ = true;
   }
-  wl_surface_commit(surface_);
+  wl_surface_commit(surface_.get());
 }
 
 void WaylandPlatformView::OnBufferReleased(WaylandBuffer* buffer) {

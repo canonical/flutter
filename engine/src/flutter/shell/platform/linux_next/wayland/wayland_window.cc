@@ -190,12 +190,8 @@ WaylandWindow::~WaylandWindow() {
     overlays_.clear();
   }
   decoration_.reset();
-  if (toplevel_decoration_ != nullptr) {
-    zxdg_toplevel_decoration_v1_destroy(toplevel_decoration_);
-  }
-  if (activation_token_ != nullptr) {
-    xdg_activation_token_v1_destroy(activation_token_);
-  }
+  toplevel_decoration_.reset();
+  activation_token_.reset();
   {
     std::lock_guard<std::mutex> lock(frame_mutex_);
     for (wl_callback* callback : pending_frames_) {
@@ -210,33 +206,16 @@ WaylandWindow::~WaylandWindow() {
     }
     pending_feedback_.clear();
   }
-  if (fifo_ != nullptr) {
-    wp_fifo_v1_destroy(fifo_);
-  }
-  if (syncobj_surface_ != nullptr) {
-    wp_linux_drm_syncobj_surface_v1_destroy(syncobj_surface_);
-  }
-  if (fractional_scale_ != nullptr) {
-    wp_fractional_scale_v1_destroy(fractional_scale_);
-  }
-  if (viewport_ != nullptr) {
-    wp_viewport_destroy(viewport_);
-  }
-  if (dialog_ != nullptr) {
-    xdg_dialog_v1_destroy(dialog_);
-  }
-  if (toplevel_ != nullptr) {
-    xdg_toplevel_destroy(toplevel_);
-  }
-  if (popup_ != nullptr) {
-    xdg_popup_destroy(popup_);
-  }
-  if (xdg_surface_ != nullptr) {
-    xdg_surface_destroy(xdg_surface_);
-  }
-  if (surface_ != nullptr) {
-    wl_surface_destroy(surface_);
-  }
+  // Destroyed explicitly so the requests are flushed below.
+  fifo_.reset();
+  syncobj_surface_.reset();
+  fractional_scale_.reset();
+  viewport_.reset();
+  dialog_.reset();
+  toplevel_.reset();
+  popup_.reset();
+  xdg_surface_.reset();
+  surface_.reset();
   wl_display_flush(display_->display());
 }
 
@@ -271,8 +250,8 @@ bool WaylandWindow::Initialize(DecorationRenderer* decoration_renderer,
   // events for other windows. This may be called from Dart code, which
   // shouldn't be re-entered by events.
   wl_display* wl_display = display_->display();
-  wl_event_queue* queue = wl_display_create_queue(wl_display);
-  auto create_wrapper = [queue](auto* proxy) {
+  WlEventQueue queue(wl_display_create_queue(wl_display));
+  auto create_wrapper = [queue = queue.get()](auto* proxy) {
     auto* wrapper =
         static_cast<decltype(proxy)>(wl_proxy_create_wrapper(proxy));
     wl_proxy_set_queue(reinterpret_cast<wl_proxy*>(wrapper), queue);
@@ -280,51 +259,54 @@ bool WaylandWindow::Initialize(DecorationRenderer* decoration_renderer,
   };
 
   wl_compositor* compositor = create_wrapper(display_->compositor());
-  surface_ = wl_compositor_create_surface(compositor);
+  surface_.reset(wl_compositor_create_surface(compositor));
   wl_proxy_wrapper_destroy(compositor);
-  wl_surface_add_listener(surface_, &kSurfaceListener, this);
+  wl_surface_add_listener(surface_.get(), &kSurfaceListener, this);
 
   // Fractional scaling works by rendering at the scaled size and having the
   // viewport scale back to the logical size.
   if (display_->viewporter() != nullptr) {
-    viewport_ = wp_viewporter_get_viewport(display_->viewporter(), surface_);
+    viewport_.reset(
+        wp_viewporter_get_viewport(display_->viewporter(), surface_.get()));
     if (display_->fractional_scale_manager() != nullptr) {
       wp_fractional_scale_manager_v1* manager =
           create_wrapper(display_->fractional_scale_manager());
-      fractional_scale_ = wp_fractional_scale_manager_v1_get_fractional_scale(
-          manager, surface_);
+      fractional_scale_.reset(
+          wp_fractional_scale_manager_v1_get_fractional_scale(manager,
+                                                              surface_.get()));
       wl_proxy_wrapper_destroy(manager);
-      wp_fractional_scale_v1_add_listener(fractional_scale_,
+      wp_fractional_scale_v1_add_listener(fractional_scale_.get(),
                                           &kFractionalScaleListener, this);
     }
   }
 
   if (display_->fifo_manager() != nullptr) {
-    fifo_ = wp_fifo_manager_v1_get_fifo(display_->fifo_manager(), surface_);
+    fifo_.reset(
+        wp_fifo_manager_v1_get_fifo(display_->fifo_manager(), surface_.get()));
   }
 
   xdg_wm_base* wm_base = create_wrapper(display_->wm_base());
-  xdg_surface_ = xdg_wm_base_get_xdg_surface(wm_base, surface_);
+  xdg_surface_.reset(xdg_wm_base_get_xdg_surface(wm_base, surface_.get()));
   wl_proxy_wrapper_destroy(wm_base);
-  xdg_surface_add_listener(xdg_surface_, &kXdgSurfaceListener, this);
+  xdg_surface_add_listener(xdg_surface_.get(), &kXdgSurfaceListener, this);
 
   if (role_ == Role::kToplevel) {
-    toplevel_ = xdg_surface_get_toplevel(xdg_surface_);
-    xdg_toplevel_add_listener(toplevel_, &kToplevelListener, this);
+    toplevel_.reset(xdg_surface_get_toplevel(xdg_surface_.get()));
+    xdg_toplevel_add_listener(toplevel_.get(), &kToplevelListener, this);
     if (!title_.empty()) {
-      xdg_toplevel_set_title(toplevel_, ProtocolString(title_).c_str());
+      xdg_toplevel_set_title(toplevel_.get(), ProtocolString(title_).c_str());
     }
     if (!params.application_id.empty()) {
-      xdg_toplevel_set_app_id(toplevel_,
+      xdg_toplevel_set_app_id(toplevel_.get(),
                               ProtocolString(params.application_id).c_str());
     }
     if (parent_ != nullptr) {
       SetParent(parent_);
     }
     if (params.modal && display_->wm_dialog() != nullptr) {
-      dialog_ =
-          xdg_wm_dialog_v1_get_xdg_dialog(display_->wm_dialog(), toplevel_);
-      xdg_dialog_v1_set_modal(dialog_);
+      dialog_.reset(xdg_wm_dialog_v1_get_xdg_dialog(display_->wm_dialog(),
+                                                    toplevel_.get()));
+      xdg_dialog_v1_set_modal(dialog_.get());
     }
     if (display_->decoration_manager() != nullptr) {
       // Draw our own decorations so windows look the same on every desktop,
@@ -333,13 +315,14 @@ bool WaylandWindow::Initialize(DecorationRenderer* decoration_renderer,
       // compositor doesn't add any. The mode is applied on the configure.
       zxdg_decoration_manager_v1* manager =
           create_wrapper(display_->decoration_manager());
-      toplevel_decoration_ = zxdg_decoration_manager_v1_get_toplevel_decoration(
-          manager, toplevel_);
+      toplevel_decoration_.reset(
+          zxdg_decoration_manager_v1_get_toplevel_decoration(manager,
+                                                             toplevel_.get()));
       wl_proxy_wrapper_destroy(manager);
       zxdg_toplevel_decoration_v1_add_listener(
-          toplevel_decoration_, &kToplevelDecorationListener, this);
+          toplevel_decoration_.get(), &kToplevelDecorationListener, this);
       zxdg_toplevel_decoration_v1_set_mode(
-          toplevel_decoration_,
+          toplevel_decoration_.get(),
           decorated_ && !CanDrawDecorations()
               ? ZXDG_TOPLEVEL_DECORATION_V1_MODE_SERVER_SIDE
               : ZXDG_TOPLEVEL_DECORATION_V1_MODE_CLIENT_SIDE);
@@ -350,24 +333,22 @@ bool WaylandWindow::Initialize(DecorationRenderer* decoration_renderer,
   } else {
     positioned_width_ = width_;
     positioned_height_ = height_;
-    xdg_positioner* positioner =
+    XdgPositioner positioner =
         CreatePositioner(positioner_, positioned_width_, positioned_height_);
-    popup_ =
-        xdg_surface_get_popup(xdg_surface_, parent_->xdg_surface_, positioner);
-    xdg_positioner_destroy(positioner);
-    xdg_popup_add_listener(popup_, &kPopupListener, this);
+    popup_.reset(xdg_surface_get_popup(
+        xdg_surface_.get(), parent_->xdg_surface_.get(), positioner.get()));
+    xdg_popup_add_listener(popup_.get(), &kPopupListener, this);
     if (!params.accepts_input) {
-      wl_region* region = wl_compositor_create_region(display_->compositor());
-      wl_surface_set_input_region(surface_, region);
-      wl_region_destroy(region);
+      WlRegion region(wl_compositor_create_region(display_->compositor()));
+      wl_surface_set_input_region(surface_.get(), region.get());
     }
   }
 
   // Commit without a buffer to have the compositor configure the window.
-  wl_surface_commit(surface_);
+  wl_surface_commit(surface_.get());
   bool failed = false;
   while (!configured_) {
-    if (wl_display_roundtrip_queue(wl_display, queue) < 0) {
+    if (wl_display_roundtrip_queue(wl_display, queue.get()) < 0) {
       FML_LOG(ERROR) << "Failed to configure window";
       failed = true;
       break;
@@ -376,15 +357,14 @@ bool WaylandWindow::Initialize(DecorationRenderer* decoration_renderer,
 
   // Move the objects to the default queue, and handle any events that
   // arrived after the configure.
-  for (void* proxy :
-       std::initializer_list<void*>{surface_, fractional_scale_, xdg_surface_,
-                                    toplevel_, toplevel_decoration_, popup_}) {
+  for (void* proxy : std::initializer_list<void*>{
+           surface_.get(), fractional_scale_.get(), xdg_surface_.get(),
+           toplevel_.get(), toplevel_decoration_.get(), popup_.get()}) {
     if (proxy != nullptr) {
       wl_proxy_set_queue(static_cast<wl_proxy*>(proxy), nullptr);
     }
   }
-  wl_display_dispatch_queue_pending(wl_display, queue);
-  wl_event_queue_destroy(queue);
+  wl_display_dispatch_queue_pending(wl_display, queue.get());
 
   return !failed;
 }
@@ -418,25 +398,27 @@ int WaylandWindow::max_suggested_height() const {
                             : 0;
 }
 
-xdg_positioner* WaylandWindow::CreatePositioner(const Positioner& positioner,
-                                                int width,
-                                                int height) {
-  xdg_positioner* result = xdg_wm_base_create_positioner(display_->wm_base());
-  xdg_positioner_set_size(result, std::max(width, 1), std::max(height, 1));
+XdgPositioner WaylandWindow::CreatePositioner(const Positioner& positioner,
+                                              int width,
+                                              int height) {
+  XdgPositioner result(xdg_wm_base_create_positioner(display_->wm_base()));
+  xdg_positioner_set_size(result.get(), std::max(width, 1),
+                          std::max(height, 1));
   xdg_positioner_set_anchor_rect(
-      result, positioner.anchor_rect.x - parent_->geometry_x(),
+      result.get(), positioner.anchor_rect.x - parent_->geometry_x(),
       positioner.anchor_rect.y - parent_->geometry_y(),
       std::max(positioner.anchor_rect.width, 1),
       std::max(positioner.anchor_rect.height, 1));
-  xdg_positioner_set_anchor(result, ToXdgAnchor(positioner.anchor));
-  xdg_positioner_set_gravity(result, ToXdgGravity(positioner.gravity));
-  xdg_positioner_set_constraint_adjustment(result,
+  xdg_positioner_set_anchor(result.get(), ToXdgAnchor(positioner.anchor));
+  xdg_positioner_set_gravity(result.get(), ToXdgGravity(positioner.gravity));
+  xdg_positioner_set_constraint_adjustment(result.get(),
                                            positioner.constraint_adjustment);
-  xdg_positioner_set_offset(result, positioner.offset_x, positioner.offset_y);
-  if (xdg_positioner_get_version(result) >=
+  xdg_positioner_set_offset(result.get(), positioner.offset_x,
+                            positioner.offset_y);
+  if (xdg_positioner_get_version(result.get()) >=
       XDG_POSITIONER_SET_REACTIVE_SINCE_VERSION) {
     // Keep the popup in place as the parent moves.
-    xdg_positioner_set_reactive(result);
+    xdg_positioner_set_reactive(result.get());
   }
   return result;
 }
@@ -447,13 +429,13 @@ void WaylandWindow::SetPositioner(const Positioner& positioner) {
   }
   std::lock_guard<std::mutex> lock(surface_mutex_);
   positioner_ = positioner;
-  if (xdg_popup_get_version(popup_) < XDG_POPUP_REPOSITION_SINCE_VERSION) {
+  if (xdg_popup_get_version(popup_.get()) <
+      XDG_POPUP_REPOSITION_SINCE_VERSION) {
     return;
   }
-  xdg_positioner* result =
+  XdgPositioner result =
       CreatePositioner(positioner_, positioned_width_, positioned_height_);
-  xdg_popup_reposition(popup_, result, ++reposition_token_);
-  xdg_positioner_destroy(result);
+  xdg_popup_reposition(popup_.get(), result.get(), ++reposition_token_);
   wl_display_flush(display_->display());
 }
 
@@ -469,16 +451,16 @@ void WaylandWindow::RepositionForSize(std::unique_lock<std::mutex>& lock,
                                       int width,
                                       int height) {
   if (!configured_ || stop_waiting_ ||
-      xdg_popup_get_version(popup_) < XDG_POPUP_REPOSITION_SINCE_VERSION ||
+      xdg_popup_get_version(popup_.get()) <
+          XDG_POPUP_REPOSITION_SINCE_VERSION ||
       (width == positioned_width_ && height == positioned_height_)) {
     return;
   }
   positioned_width_ = width;
   positioned_height_ = height;
   uint32_t token = ++reposition_token_;
-  xdg_positioner* positioner = CreatePositioner(positioner_, width, height);
-  xdg_popup_reposition(popup_, positioner, token);
-  xdg_positioner_destroy(positioner);
+  XdgPositioner positioner = CreatePositioner(positioner_, width, height);
+  xdg_popup_reposition(popup_.get(), positioner.get(), token);
   wl_display_flush(display_->display());
 
   // The configure is acknowledged on the platform thread, and applies with
@@ -532,13 +514,13 @@ void WaylandWindow::UpdateSizeLimits() {
   if (max_height > 0) {
     max_height = std::max(max_height, min_height);
   }
-  xdg_toplevel_set_min_size(toplevel_, min_width, min_height);
-  xdg_toplevel_set_max_size(toplevel_, max_width, max_height);
+  xdg_toplevel_set_min_size(toplevel_.get(), min_width, min_height);
+  xdg_toplevel_set_max_size(toplevel_.get(), max_width, max_height);
 
   // Once configured, the limits apply on the next commit.
   if (configured_) {
     std::lock_guard<std::mutex> lock(surface_mutex_);
-    wl_surface_commit(surface_);
+    wl_surface_commit(surface_.get());
     wl_display_flush(display_->display());
   }
 }
@@ -610,9 +592,9 @@ void WaylandWindow::SetMaximized(bool maximized) {
     return;
   }
   if (maximized) {
-    xdg_toplevel_set_maximized(toplevel_);
+    xdg_toplevel_set_maximized(toplevel_.get());
   } else {
-    xdg_toplevel_unset_maximized(toplevel_);
+    xdg_toplevel_unset_maximized(toplevel_.get());
   }
   wl_display_flush(display_->display());
 }
@@ -621,7 +603,7 @@ void WaylandWindow::SetMinimized() {
   if (toplevel_ == nullptr) {
     return;
   }
-  xdg_toplevel_set_minimized(toplevel_);
+  xdg_toplevel_set_minimized(toplevel_.get());
   wl_display_flush(display_->display());
 }
 
@@ -630,9 +612,9 @@ void WaylandWindow::SetFullscreen(bool fullscreen) {
     return;
   }
   if (fullscreen) {
-    xdg_toplevel_set_fullscreen(toplevel_, nullptr);
+    xdg_toplevel_set_fullscreen(toplevel_.get(), nullptr);
   } else {
-    xdg_toplevel_unset_fullscreen(toplevel_);
+    xdg_toplevel_unset_fullscreen(toplevel_.get());
   }
   wl_display_flush(display_->display());
 }
@@ -646,19 +628,19 @@ void WaylandWindow::Activate() {
 
   // The compositor decides whether to allow the activation using the most
   // recent user input.
-  activation_token_ = xdg_activation_v1_get_activation_token(activation);
-  xdg_activation_token_v1_add_listener(activation_token_,
+  activation_token_.reset(xdg_activation_v1_get_activation_token(activation));
+  xdg_activation_token_v1_add_listener(activation_token_.get(),
                                        &kActivationTokenListener, this);
   WaylandSeat* seat = display_->seat();
   if (seat != nullptr && seat->last_input_serial() != 0) {
-    xdg_activation_token_v1_set_serial(activation_token_,
+    xdg_activation_token_v1_set_serial(activation_token_.get(),
                                        seat->last_input_serial(), seat->seat());
     if (seat->keyboard_focus() != nullptr) {
-      xdg_activation_token_v1_set_surface(activation_token_,
+      xdg_activation_token_v1_set_surface(activation_token_.get(),
                                           seat->keyboard_focus());
     }
   }
-  xdg_activation_token_v1_commit(activation_token_);
+  xdg_activation_token_v1_commit(activation_token_.get());
   wl_display_flush(display_->display());
 }
 
@@ -667,9 +649,8 @@ void WaylandWindow::ActivationTokenDone(void* data,
                                         const char* token_string) {
   auto* self = static_cast<WaylandWindow*>(data);
   xdg_activation_v1_activate(self->display_->activation(), token_string,
-                             self->surface_);
-  xdg_activation_token_v1_destroy(token);
-  self->activation_token_ = nullptr;
+                             self->surface_.get());
+  self->activation_token_.reset();
 }
 
 void WaylandWindow::SetParent(Window* new_parent) {
@@ -684,8 +665,8 @@ void WaylandWindow::SetParent(Window* new_parent) {
   while (parent != nullptr && parent->toplevel_ == nullptr) {
     parent = parent->parent_;
   }
-  xdg_toplevel_set_parent(toplevel_,
-                          parent != nullptr ? parent->toplevel_ : nullptr);
+  xdg_toplevel_set_parent(
+      toplevel_.get(), parent != nullptr ? parent->toplevel_.get() : nullptr);
   wl_display_flush(display_->display());
 }
 
@@ -701,7 +682,7 @@ void WaylandWindow::SetTitle(const std::string& title) {
   if (toplevel_ == nullptr) {
     return;
   }
-  xdg_toplevel_set_title(toplevel_, ProtocolString(title).c_str());
+  xdg_toplevel_set_title(toplevel_.get(), ProtocolString(title).c_str());
   title_ = title;
   UpdateDecoration();
   delegate_->OnWindowTitleChanged();
@@ -739,7 +720,7 @@ void WaylandWindow::SetClientSideDecorations(bool client_side) {
       return;
     }
     auto decoration = std::make_unique<WindowDecoration>(
-        display_, decoration_renderer_, this, surface_, toplevel_);
+        display_, decoration_renderer_, this, surface_.get(), toplevel_.get());
     std::lock_guard<std::mutex> lock(surface_mutex_);
     decoration_ = std::move(decoration);
   } else {
@@ -749,7 +730,8 @@ void WaylandWindow::SetClientSideDecorations(bool client_side) {
     decoration_.reset();
     if (window_geometry_set_) {
       // The geometry can't be unset, so make it the content.
-      xdg_surface_set_window_geometry(xdg_surface_, 0, 0, width_, height_);
+      xdg_surface_set_window_geometry(xdg_surface_.get(), 0, 0, width_,
+                                      height_);
     }
   }
 }
@@ -758,7 +740,7 @@ void WaylandWindow::ApplyDecorationFrame(const DecorationFrame& frame) {
   decoration_->Apply(frame);
   content_corner_radius_ = frame.content_corner_radius;
   window_geometry_set_ = true;
-  xdg_surface_set_window_geometry(xdg_surface_, frame.geometry.x,
+  xdg_surface_set_window_geometry(xdg_surface_.get(), frame.geometry.x,
                                   frame.geometry.y, frame.geometry.width,
                                   frame.geometry.height);
 }
@@ -777,14 +759,14 @@ void WaylandWindow::UpdateOpaqueRegion(int width, int height) {
   opaque_corner_radius_ = radius;
 
   if (radius < 0) {
-    wl_surface_set_opaque_region(surface_, nullptr);
+    wl_surface_set_opaque_region(surface_.get(), nullptr);
     return;
   }
-  wl_region* region = wl_compositor_create_region(display_->compositor());
-  wl_region_add(region, 0, 0, width, height - radius);
-  wl_region_add(region, radius, height - radius, width - 2 * radius, radius);
-  wl_surface_set_opaque_region(surface_, region);
-  wl_region_destroy(region);
+  WlRegion region(wl_compositor_create_region(display_->compositor()));
+  wl_region_add(region.get(), 0, 0, width, height - radius);
+  wl_region_add(region.get(), radius, height - radius, width - 2 * radius,
+                radius);
+  wl_surface_set_opaque_region(surface_.get(), region.get());
 }
 
 void WaylandWindow::OnDecorationFrame(const DecorationFrame& frame) {
@@ -795,7 +777,7 @@ void WaylandWindow::OnDecorationFrame(const DecorationFrame& frame) {
       frame.content_height == presented_height_) {
     pending_decoration_.reset();
     ApplyDecorationFrame(frame);
-    wl_surface_commit(surface_);
+    wl_surface_commit(surface_.get());
     wl_display_flush(display_->display());
   } else {
     pending_decoration_ = frame;
@@ -815,7 +797,8 @@ void WaylandWindow::SetApplicationId(const std::string& application_id) {
   if (toplevel_ == nullptr) {
     return;
   }
-  xdg_toplevel_set_app_id(toplevel_, ProtocolString(application_id).c_str());
+  xdg_toplevel_set_app_id(toplevel_.get(),
+                          ProtocolString(application_id).c_str());
 }
 
 void WaylandWindow::SetTransparent(bool transparent) {
@@ -849,31 +832,31 @@ void WaylandWindow::Present(RenderBuffer* render_buffer,
 
   if (sync != nullptr) {
     if (syncobj_surface_ == nullptr) {
-      syncobj_surface_ = wp_linux_drm_syncobj_manager_v1_get_surface(
-          display_->syncobj_manager(), surface_);
+      syncobj_surface_.reset(wp_linux_drm_syncobj_manager_v1_get_surface(
+          display_->syncobj_manager(), surface_.get()));
     }
     wp_linux_drm_syncobj_surface_v1_set_acquire_point(
-        syncobj_surface_, sync->timeline->timeline(), sync->acquire_point >> 32,
-        sync->acquire_point & 0xffffffff);
+        syncobj_surface_.get(), sync->timeline->timeline(),
+        sync->acquire_point >> 32, sync->acquire_point & 0xffffffff);
     wp_linux_drm_syncobj_surface_v1_set_release_point(
-        syncobj_surface_, sync->timeline->timeline(), sync->release_point >> 32,
-        sync->release_point & 0xffffffff);
+        syncobj_surface_.get(), sync->timeline->timeline(),
+        sync->release_point >> 32, sync->release_point & 0xffffffff);
   }
   if (window_geometry_set_ && !decoration_) {
     double scale = scale_;
     xdg_surface_set_window_geometry(
-        xdg_surface_, 0, 0,
+        xdg_surface_.get(), 0, 0,
         std::max(static_cast<int>(std::round(width / scale)), 1),
         std::max(static_cast<int>(std::round(height / scale)), 1));
   }
   UpdateOpaqueRegion(static_cast<int>(std::round(width / scale_)),
                      static_cast<int>(std::round(height / scale_)));
-  SetBufferTransform(surface_, render_buffer);
-  wl_surface_attach(surface_, buffer, 0, 0);
-  wl_surface_damage_buffer(surface_, 0, 0, width, height);
+  SetBufferTransform(surface_.get(), render_buffer);
+  wl_surface_attach(surface_.get(), buffer, 0, 0);
+  wl_surface_damage_buffer(surface_.get(), 0, 0, width, height);
   if (viewport_ != nullptr) {
     double scale = scale_;
-    wp_viewport_set_destination(viewport_,
+    wp_viewport_set_destination(viewport_.get(),
                                 static_cast<int>(std::round(width / scale)),
                                 static_cast<int>(std::round(height / scale)));
   }
@@ -882,16 +865,16 @@ void WaylandWindow::Present(RenderBuffer* render_buffer,
     // Keep the previous frame on screen for at least one refresh, so frames
     // are not discarded if they are drawn faster than the display refreshes.
     if (fifo_barrier_set_) {
-      wp_fifo_v1_wait_barrier(fifo_);
+      wp_fifo_v1_wait_barrier(fifo_.get());
     }
-    wp_fifo_v1_set_barrier(fifo_);
+    wp_fifo_v1_set_barrier(fifo_.get());
     fifo_barrier_set_ = true;
   }
   {
     // As with presentation feedback, the callback is on the default queue
     // and no events are sent before the commit.
     std::lock_guard<std::mutex> lock(frame_mutex_);
-    wl_callback* callback = wl_surface_frame(surface_);
+    wl_callback* callback = wl_surface_frame(surface_.get());
     wl_callback_add_listener(callback, &kFrameListener, this);
     pending_frames_.insert(callback);
   }
@@ -901,11 +884,11 @@ void WaylandWindow::Present(RenderBuffer* render_buffer,
     // so the listener can be safely added here.
     std::lock_guard<std::mutex> lock(feedback_mutex_);
     struct wp_presentation_feedback* feedback =
-        wp_presentation_feedback(display_->presentation(), surface_);
+        wp_presentation_feedback(display_->presentation(), surface_.get());
     wp_presentation_feedback_add_listener(feedback, &kFeedbackListener, this);
     pending_feedback_.insert(feedback);
   }
-  wl_surface_commit(surface_);
+  wl_surface_commit(surface_.get());
   wl_display_flush(display_->display());
 }
 
@@ -918,7 +901,7 @@ void WaylandWindow::PresentLayers(const std::vector<Layer>& layers,
   }
 
   // Each layer is placed above the one before it, starting with the content.
-  wl_surface* above = surface_;
+  wl_surface* above = surface_.get();
   size_t n_overlays = 0;
   std::vector<std::shared_ptr<WaylandPlatformView>> shown_views;
   for (const Layer& layer : layers) {
@@ -927,7 +910,7 @@ void WaylandWindow::PresentLayers(const std::vector<Layer>& layers,
       auto view =
           std::static_pointer_cast<WaylandPlatformView>(layer.platform_view);
       wl_surface* view_surface =
-          view->Show(this, surface_, above, layer.geometry, scale_);
+          view->Show(this, surface_.get(), above, layer.geometry, scale_);
       if (view_surface != nullptr) {
         above = view_surface;
       }
@@ -936,19 +919,19 @@ void WaylandWindow::PresentLayers(const std::vector<Layer>& layers,
     }
 
     if (n_overlays == overlays_.size()) {
-      overlays_.push_back(std::make_unique<Overlay>(display_, surface_));
+      overlays_.push_back(std::make_unique<Overlay>(display_, surface_.get()));
     }
     Overlay* overlay = overlays_[n_overlays++].get();
     PresentOverlay(overlay, above, layer, width, height, explicit_sync);
-    above = overlay->surface;
+    above = overlay->surface.get();
   }
 
   // Hide what isn't in this frame.
   for (size_t i = n_overlays; i < overlays_.size(); i++) {
     Overlay* overlay = overlays_[i].get();
     if (overlay->mapped) {
-      wl_surface_attach(overlay->surface, nullptr, 0, 0);
-      wl_surface_commit(overlay->surface);
+      wl_surface_attach(overlay->surface.get(), nullptr, 0, 0);
+      wl_surface_commit(overlay->surface.get());
       overlay->mapped = false;
     }
   }
@@ -969,7 +952,7 @@ void WaylandWindow::PresentOverlay(Overlay* overlay,
                                    int width,
                                    int height,
                                    bool explicit_sync) {
-  wl_subsurface_place_above(overlay->subsurface, above);
+  wl_subsurface_place_above(overlay->subsurface.get(), above);
 
   // Only show the part with content, so the compositor has less to blend.
   // The area is expanded to whole logical pixels, as that is how
@@ -995,14 +978,15 @@ void WaylandWindow::PresentOverlay(Overlay* overlay,
 
   if (!overlay->placed || placement.x != overlay->placement.x ||
       placement.y != overlay->placement.y) {
-    wl_subsurface_set_position(overlay->subsurface, placement.x, placement.y);
+    wl_subsurface_set_position(overlay->subsurface.get(), placement.x,
+                               placement.y);
   }
   if (overlay->viewport != nullptr &&
       (!overlay->placed || !(placement == overlay->placement))) {
-    wp_viewport_set_source(overlay->viewport, placement.source_x,
+    wp_viewport_set_source(overlay->viewport.get(), placement.source_x,
                            placement.source_y, placement.source_width,
                            placement.source_height);
-    wp_viewport_set_destination(overlay->viewport, placement.width,
+    wp_viewport_set_destination(overlay->viewport.get(), placement.width,
                                 placement.height);
   }
   overlay->placement = placement;
@@ -1010,21 +994,22 @@ void WaylandWindow::PresentOverlay(Overlay* overlay,
 
   if (explicit_sync) {
     if (overlay->syncobj_surface == nullptr) {
-      overlay->syncobj_surface = wp_linux_drm_syncobj_manager_v1_get_surface(
-          display_->syncobj_manager(), overlay->surface);
+      overlay->syncobj_surface.reset(
+          wp_linux_drm_syncobj_manager_v1_get_surface(
+              display_->syncobj_manager(), overlay->surface.get()));
     }
     const SyncPoints& sync = layer.sync;
     wp_linux_drm_syncobj_surface_v1_set_acquire_point(
-        overlay->syncobj_surface, sync.timeline->timeline(),
+        overlay->syncobj_surface.get(), sync.timeline->timeline(),
         sync.acquire_point >> 32, sync.acquire_point & 0xffffffff);
     wp_linux_drm_syncobj_surface_v1_set_release_point(
-        overlay->syncobj_surface, sync.timeline->timeline(),
+        overlay->syncobj_surface.get(), sync.timeline->timeline(),
         sync.release_point >> 32, sync.release_point & 0xffffffff);
   }
-  SetBufferTransform(overlay->surface, layer.buffer);
-  wl_surface_attach(overlay->surface, layer.buffer->buffer(), 0, 0);
-  wl_surface_damage_buffer(overlay->surface, 0, 0, width, height);
-  wl_surface_commit(overlay->surface);
+  SetBufferTransform(overlay->surface.get(), layer.buffer);
+  wl_surface_attach(overlay->surface.get(), layer.buffer->buffer(), 0, 0);
+  wl_surface_damage_buffer(overlay->surface.get(), 0, 0, width, height);
+  wl_surface_commit(overlay->surface.get());
   overlay->mapped = true;
 }
 
@@ -1036,7 +1021,7 @@ void WaylandWindow::CommitPlatformView(WaylandPlatformView* view) {
   // The view's surface is synchronized with this one, so commit this to
   // apply it. Nothing else is pending, as the content and decorations are
   // only changed with this lock held and committed straight away.
-  wl_surface_commit(surface_);
+  wl_surface_commit(surface_.get());
   wl_display_flush(display_->display());
 }
 
@@ -1051,29 +1036,18 @@ void WaylandWindow::RemovePlatformView(WaylandPlatformView* view) {
 
 WaylandWindow::Overlay::Overlay(WaylandDisplay* display, wl_surface* parent)
     : display(display) {
-  surface = wl_compositor_create_surface(display->compositor());
-  subsurface = wl_subcompositor_get_subsurface(display->subcompositor(),
-                                               surface, parent);
+  surface.reset(wl_compositor_create_surface(display->compositor()));
+  subsurface.reset(wl_subcompositor_get_subsurface(display->subcompositor(),
+                                                   surface.get(), parent));
   // Changes are applied with the content, so frames are atomic.
-  wl_subsurface_set_sync(subsurface);
+  wl_subsurface_set_sync(subsurface.get());
   if (display->viewporter() != nullptr) {
-    viewport = wp_viewporter_get_viewport(display->viewporter(), surface);
+    viewport.reset(
+        wp_viewporter_get_viewport(display->viewporter(), surface.get()));
   }
   // Input goes to the content surface below.
-  wl_region* region = wl_compositor_create_region(display->compositor());
-  wl_surface_set_input_region(surface, region);
-  wl_region_destroy(region);
-}
-
-WaylandWindow::Overlay::~Overlay() {
-  if (syncobj_surface != nullptr) {
-    wp_linux_drm_syncobj_surface_v1_destroy(syncobj_surface);
-  }
-  if (viewport != nullptr) {
-    wp_viewport_destroy(viewport);
-  }
-  wl_subsurface_destroy(subsurface);
-  wl_surface_destroy(surface);
+  WlRegion region(wl_compositor_create_region(display->compositor()));
+  wl_surface_set_input_region(surface.get(), region.get());
 }
 
 double WaylandWindow::ContentCornerRadius(int width, int height) {
@@ -1139,12 +1113,12 @@ void WaylandWindow::FeedbackDiscarded(
 
 bool WaylandWindow::has_pointer_focus() const {
   WaylandSeat* seat = display_->seat();
-  return seat != nullptr && seat->pointer_focus() == surface_;
+  return seat != nullptr && seat->pointer_focus() == surface_.get();
 }
 
 bool WaylandWindow::has_keyboard_focus() const {
   WaylandSeat* seat = display_->seat();
-  return seat != nullptr && seat->keyboard_focus() == surface_;
+  return seat != nullptr && seat->keyboard_focus() == surface_.get();
 }
 
 void WaylandWindow::SetInputHandlers(InputHandler* input_handler,
@@ -1154,9 +1128,9 @@ void WaylandWindow::SetInputHandlers(InputHandler* input_handler,
   if (seat == nullptr) {
     return;
   }
-  seat->SetInputHandler(surface_, input_handler);
-  seat->SetKeyboardHandler(surface_, keyboard_handler);
-  seat->SetInputMethodHandler(surface_, input_method_handler);
+  seat->SetInputHandler(surface_.get(), input_handler);
+  seat->SetKeyboardHandler(surface_.get(), keyboard_handler);
+  seat->SetInputMethodHandler(surface_.get(), input_method_handler);
 }
 
 uint32_t WaylandWindow::display_id() const {
@@ -1286,7 +1260,7 @@ void WaylandWindow::XdgSurfaceConfigure(void* data,
         self->reposition_condition_.notify_all();
       } else if (!first_configure && self->presented_width_ > 0) {
         // Commit for the popup to move, as there may not be another frame.
-        wl_surface_commit(self->surface_);
+        wl_surface_commit(self->surface_.get());
         wl_display_flush(self->display_->display());
       }
     }

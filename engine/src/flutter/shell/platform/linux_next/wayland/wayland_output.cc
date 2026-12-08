@@ -26,29 +26,21 @@ const zxdg_output_v1_listener WaylandOutput::kXdgOutputListener = {
 };
 
 WaylandOutput::WaylandOutput(uint32_t id,
-                             wl_output* output,
+                             WlOutput output,
                              std::function<void()> changed_callback)
-    : id_(id), output_(output), changed_callback_(std::move(changed_callback)) {
-  wl_output_add_listener(output_, &kOutputListener, this);
-}
-
-WaylandOutput::~WaylandOutput() {
-  if (xdg_output_ != nullptr) {
-    zxdg_output_v1_destroy(xdg_output_);
-  }
-  if (wl_output_get_version(output_) >= WL_OUTPUT_RELEASE_SINCE_VERSION) {
-    wl_output_release(output_);
-  } else {
-    wl_output_destroy(output_);
-  }
+    : id_(id),
+      output_(std::move(output)),
+      changed_callback_(std::move(changed_callback)) {
+  wl_output_add_listener(output_.get(), &kOutputListener, this);
 }
 
 void WaylandOutput::SetXdgOutputManager(zxdg_output_manager_v1* manager) {
   if (manager == nullptr || xdg_output_ != nullptr) {
     return;
   }
-  xdg_output_ = zxdg_output_manager_v1_get_xdg_output(manager, output_);
-  zxdg_output_v1_add_listener(xdg_output_, &kXdgOutputListener, this);
+  xdg_output_.reset(
+      zxdg_output_manager_v1_get_xdg_output(manager, output_.get()));
+  zxdg_output_v1_add_listener(xdg_output_.get(), &kXdgOutputListener, this);
 }
 
 double WaylandOutput::pixel_ratio() const {
@@ -158,7 +150,8 @@ void WaylandOutput::XdgName(void* data,
                             const char* name) {
   // Only used if wl_output is too old to provide a name.
   auto* self = static_cast<WaylandOutput*>(data);
-  if (wl_output_get_version(self->output_) < WL_OUTPUT_NAME_SINCE_VERSION) {
+  if (wl_output_get_version(self->output_.get()) <
+      WL_OUTPUT_NAME_SINCE_VERSION) {
     self->pending_.name = name;
   }
 }
@@ -167,7 +160,7 @@ void WaylandOutput::XdgDescription(void* data,
                                    zxdg_output_v1* xdg_output,
                                    const char* description) {
   auto* self = static_cast<WaylandOutput*>(data);
-  if (wl_output_get_version(self->output_) <
+  if (wl_output_get_version(self->output_.get()) <
       WL_OUTPUT_DESCRIPTION_SINCE_VERSION) {
     self->pending_.description = description;
   }
