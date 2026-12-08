@@ -41,7 +41,7 @@ class EventLoop {
     virtual int GetFd() const = 0;
 
     // Called before the loop waits.
-    virtual void Prepare() {}
+    virtual void Prepare() = 0;
 
     // Called after the loop has waited. |readable| is true if input is
     // available on the file descriptor.
@@ -138,10 +138,14 @@ class EventLoop {
   };
 
   // The IDs epoll reports for each source and watch. IDs aren't reused, so
-  // events for something removed while dispatching are ignored.
+  // events for something removed while dispatching are ignored. Sources
+  // removed while iterating are set to nullptr until iteration completes.
   std::vector<std::pair<uint64_t, Source*>> sources_;
   std::map<uint64_t, Watch> watches_;
   uint64_t next_id_ = kFirstId;
+
+  // How many calls to Iterate are in progress, as sources may call it.
+  int iterate_depth_ = 0;
   std::atomic<bool> quit_ = false;
 
   std::mutex tasks_mutex_;

@@ -91,8 +91,15 @@ void EventLoop::RemoveSource(Source* source) {
   if (it == sources_.end()) {
     return;
   }
-  sources_.erase(it);
   epoll_ctl(epoll_fd_.get(), EPOLL_CTL_DEL, source->GetFd(), nullptr);
+
+  // Removing while iterating would invalidate the loop over the sources, so
+  // the entry is cleared and erased once iteration completes.
+  if (iterate_depth_ > 0) {
+    it->second = nullptr;
+  } else {
+    sources_.erase(it);
+  }
 }
 
 uint64_t EventLoop::AddWatch(int fd, uint32_t events, WatchCallback callback) {
@@ -146,11 +153,16 @@ void EventLoop::Quit() {
 
 void EventLoop::Iterate(bool may_block) {
   FML_DCHECK(RunsTasksOnCurrentThread());
+  iterate_depth_++;
 
-  // Copy the sources so they can be removed while dispatching.
-  std::vector<std::pair<uint64_t, Source*>> sources = sources_;
-  for (const auto& [id, source] : sources) {
-    source->Prepare();
+  // Only the sources present at the start are prepared and dispatched. Indexes
+  // are used as sources may be added while iterating.
+  size_t n_sources = sources_.size();
+  for (size_t i = 0; i < n_sources; i++) {
+    Source* source = sources_[i].second;
+    if (source != nullptr) {
+      source->Prepare();
+    }
   }
 
   int timeout = 0;
@@ -177,36 +189,40 @@ void EventLoop::Iterate(bool may_block) {
     n_events = 0;
   }
 
-  std::map<uint64_t, uint32_t> ready;
   for (int i = 0; i < n_events; i++) {
     uint64_t id = events[i].data.u64;
     if (id == kWakeId) {
       DrainFd(wake_fd_.get());
     } else if (id == kTimerId) {
       DrainFd(timer_fd_.get());
-    } else {
-      ready[id] = events[i].events;
     }
   }
 
-  for (const auto& [id, source] : sources) {
-    // Skip any source removed while dispatching an earlier source.
-    if (std::find(sources_.begin(), sources_.end(),
-                  std::make_pair(id, source)) == sources_.end()) {
+  for (size_t i = 0; i < n_sources; i++) {
+    auto [id, source] = sources_[i];
+    if (source == nullptr) {
       continue;
     }
-    source->Dispatch(ready.count(id) != 0);
+    bool is_ready = std::any_of(
+        events, events + n_events,
+        [id = id](const epoll_event& e) { return e.data.u64 == id; });
+    source->Dispatch(is_ready);
   }
 
-  for (const auto& [id, ready_events] : ready) {
+  for (int i = 0; i < n_events; i++) {
     // Skip any watch removed by an earlier callback. The callback is kept
     // alive in case it removes its own watch.
-    auto it = watches_.find(id);
+    auto it = watches_.find(events[i].data.u64);
     if (it == watches_.end()) {
       continue;
     }
     std::shared_ptr<WatchCallback> callback = it->second.callback;
-    (*callback)(ready_events);
+    (*callback)(events[i].events);
+  }
+
+  iterate_depth_--;
+  if (iterate_depth_ == 0) {
+    std::erase_if(sources_, [](const auto& s) { return s.second == nullptr; });
   }
 
   RunExpiredTasks();

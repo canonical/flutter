@@ -46,6 +46,7 @@ class KmsDisplay : public NativeDisplay {
 
   // EventLoop::Source
   int GetFd() const override { return drm_fd_.get(); }
+  void Prepare() override {}
   void Dispatch(bool readable) override;
 
   // NativeDisplay
