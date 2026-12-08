@@ -134,6 +134,7 @@ class WindowDecoration : public InputHandler {
                        uint64_t time,
                        uint32_t button,
                        bool pressed) override;
+  void OnPointerScroll(uint64_t time, const PointerScroll& scroll) override {}
   void OnTouchDown(uint32_t serial,
                    uint64_t time,
                    int32_t id,
@@ -187,6 +188,7 @@ class WindowDecoration : public InputHandler {
                          uint64_t time,
                          uint32_t button,
                          bool pressed) override;
+    void OnPointerScroll(uint64_t time, const PointerScroll& scroll) override {}
     void OnTouchDown(uint32_t serial,
                      uint64_t time,
                      int32_t id,

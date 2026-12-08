@@ -208,6 +208,8 @@ void PointerEventConverter::OnPointerScroll(uint64_t time,
       return;
     }
     if (dx != 0 || dy != 0) {
+      // Panning moves the content with the fingers, the opposite direction
+      // to scrolling.
       pan_x_ -= dx;
       pan_y_ -= dy;
       QueuePanZoomEvent(kPanZoomUpdate, time);

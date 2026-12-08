@@ -50,7 +50,7 @@ class InputHandler {
                                uint32_t button,
                                bool pressed) = 0;
 
-  virtual void OnPointerScroll(uint64_t time, const PointerScroll& scroll) {}
+  virtual void OnPointerScroll(uint64_t time, const PointerScroll& scroll) = 0;
 
   // |id| identifies a touch point until it is lifted.
   virtual void OnTouchDown(uint32_t serial,
