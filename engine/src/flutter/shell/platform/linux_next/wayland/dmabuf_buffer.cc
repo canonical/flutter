@@ -69,7 +69,7 @@ DmabufBuffer::~DmabufBuffer() {
     glDeleteTextures(1, &texture_);
   }
   if (image_ != EGL_NO_IMAGE_KHR) {
-    gpu_->DestroyImage(gpu_->display(), image_);
+    gpu_->DestroyImage(image_);
   }
   if (bo_ != nullptr) {
     gbm_bo_destroy(bo_);
@@ -159,7 +159,7 @@ bool DmabufBuffer::Initialize(wl_display* display,
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-  gpu_->ImageTargetTexture2D(GL_TEXTURE_2D, image_);
+  gpu_->SetTextureImage(image_);
   glBindTexture(GL_TEXTURE_2D, 0);
 
   if (!CreateFramebuffer(GL_TEXTURE_2D, texture_, depth_stencil)) {

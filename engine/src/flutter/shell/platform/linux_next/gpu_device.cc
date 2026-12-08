@@ -188,14 +188,16 @@ void GpuDevice::InitializeDmabufImport(const char* extensions) {
   if (!HasExtension(extensions, "EGL_EXT_image_dma_buf_import")) {
     return;
   }
-  CreateImage = reinterpret_cast<PFNEGLCREATEIMAGEKHRPROC>(
+  create_image_ = reinterpret_cast<PFNEGLCREATEIMAGEKHRPROC>(
       eglGetProcAddress("eglCreateImageKHR"));
-  DestroyImage = reinterpret_cast<PFNEGLDESTROYIMAGEKHRPROC>(
+  destroy_image_ = reinterpret_cast<PFNEGLDESTROYIMAGEKHRPROC>(
       eglGetProcAddress("eglDestroyImageKHR"));
-  ImageTargetTexture2D = reinterpret_cast<PFNGLEGLIMAGETARGETTEXTURE2DOESPROC>(
-      eglGetProcAddress("glEGLImageTargetTexture2DOES"));
-  supports_dmabuf_import_ = CreateImage != nullptr && DestroyImage != nullptr &&
-                            ImageTargetTexture2D != nullptr;
+  image_target_texture_2d_ =
+      reinterpret_cast<PFNGLEGLIMAGETARGETTEXTURE2DOESPROC>(
+          eglGetProcAddress("glEGLImageTargetTexture2DOES"));
+  supports_dmabuf_import_ = create_image_ != nullptr &&
+                            destroy_image_ != nullptr &&
+                            image_target_texture_2d_ != nullptr;
   supports_dmabuf_modifiers_ =
       supports_dmabuf_import_ &&
       HasExtension(extensions, "EGL_EXT_image_dma_buf_import_modifiers");
@@ -241,8 +243,16 @@ EGLImageKHR GpuDevice::ImportDmabuf(int width,
   }
   attributes.push_back(EGL_NONE);
 
-  return CreateImage(display_, EGL_NO_CONTEXT, EGL_LINUX_DMA_BUF_EXT, nullptr,
-                     attributes.data());
+  return create_image_(display_, EGL_NO_CONTEXT, EGL_LINUX_DMA_BUF_EXT, nullptr,
+                       attributes.data());
+}
+
+void GpuDevice::DestroyImage(EGLImageKHR image) {
+  destroy_image_(display_, image);
+}
+
+void GpuDevice::SetTextureImage(EGLImageKHR image) {
+  image_target_texture_2d_(GL_TEXTURE_2D, image);
 }
 
 }  // namespace flutter

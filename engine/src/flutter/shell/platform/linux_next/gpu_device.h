@@ -66,11 +66,11 @@ class GpuDevice {
                            const DmabufPlane* planes,
                            size_t n_planes);
 
-  // Extension functions used to import dmabufs. Only set if
-  // supports_dmabuf_import() is true.
-  PFNEGLCREATEIMAGEKHRPROC CreateImage = nullptr;
-  PFNEGLDESTROYIMAGEKHRPROC DestroyImage = nullptr;
-  PFNGLEGLIMAGETARGETTEXTURE2DOESPROC ImageTargetTexture2D = nullptr;
+  // Destroys an image returned by ImportDmabuf.
+  void DestroyImage(EGLImageKHR image);
+
+  // Uses |image| as the storage of the texture bound to GL_TEXTURE_2D.
+  void SetTextureImage(EGLImageKHR image);
 
  private:
   GpuDevice() = default;
@@ -85,6 +85,9 @@ class GpuDevice {
   EGLDisplay display_ = EGL_NO_DISPLAY;
   bool supports_dmabuf_import_ = false;
   bool supports_dmabuf_modifiers_ = false;
+  PFNEGLCREATEIMAGEKHRPROC create_image_ = nullptr;
+  PFNEGLDESTROYIMAGEKHRPROC destroy_image_ = nullptr;
+  PFNGLEGLIMAGETARGETTEXTURE2DOESPROC image_target_texture_2d_ = nullptr;
 
   FML_DISALLOW_COPY_AND_ASSIGN(GpuDevice);
 };
