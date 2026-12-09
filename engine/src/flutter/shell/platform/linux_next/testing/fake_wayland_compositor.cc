@@ -376,4 +376,16 @@ wl_argument StringArgument(const char* value) {
   return argument;
 }
 
+wl_argument ArrayArgument(wl_array* value) {
+  wl_argument argument;
+  argument.a = value;
+  return argument;
+}
+
+wl_argument FdArgument(int32_t fd) {
+  wl_argument argument;
+  argument.h = fd;
+  return argument;
+}
+
 }  // namespace flutter::testing

@@ -147,6 +147,10 @@ wl_argument FixedArgument(double value);
 wl_argument ObjectArgument(wl_resource* value);
 // |value| must remain valid until the event is sent.
 wl_argument StringArgument(const char* value);
+// |value| must remain valid until the event is sent.
+wl_argument ArrayArgument(wl_array* value);
+// The file descriptor is duplicated, so |fd| remains owned by the caller.
+wl_argument FdArgument(int32_t fd);
 
 }  // namespace flutter::testing
 
