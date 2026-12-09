@@ -66,7 +66,7 @@ struct ImportedFrame {
       }
     }
     if (image != EGL_NO_IMAGE_KHR) {
-      gpu->DestroyImage(gpu->display(), image);
+      gpu->DestroyImage(image);
     }
     Release(release);
   }
@@ -305,7 +305,7 @@ bool DmabufTexture::Populate(size_t width,
 
   glGenTextures(1, &imported->texture);
   glBindTexture(target, imported->texture);
-  gpu->ImageTargetTexture2D(target, imported->image);
+  gpu->SetTextureImage(imported->image, target);
   SetTextureParameters(target);
   glBindTexture(target, 0);
 

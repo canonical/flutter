@@ -628,6 +628,9 @@ class FlutterDesktopEngine {
   // Starts running Dart code. Views can be created before or after this is
   // called. Returns false on failure. If |result| is not nullptr, it is set
   // to the result.
+  //
+  // Must only be called once; calling it more than once is a programming
+  // error.
   bool run(FlutterDesktopResult* result) {
     return internal::set_result(flutter_linux_engine_run(engine_), result);
   }

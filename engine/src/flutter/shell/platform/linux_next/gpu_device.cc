@@ -48,13 +48,14 @@ bool HasExtension(const char* extensions, const char* name) {
   }
 }
 
-// Returns true if |path| is the device node for |device|.
 bool NodeMatchesDevice(const char* path, dev_t device) {
   struct stat info;
   return stat(path, &info) == 0 && info.st_rdev == device;
 }
 
-// Returns the path to the render node to use.
+// Returns the path to the render node for |device|, or the first render node
+// if |device| isn't set or can't be found. Returns an empty string if there is
+// no render node.
 std::string FindRenderNode(std::optional<dev_t> device) {
   drmDevicePtr devices[kMaxDevices];
   int n_devices = drmGetDevices2(0, devices, kMaxDevices);
@@ -79,7 +80,7 @@ std::string FindRenderNode(std::optional<dev_t> device) {
     if (!device.has_value() || !matching_render_node.empty()) {
       continue;
     }
-    // The compositor may report either the primary or render node.
+    // The display server may report either the primary or render node.
     for (int type : {DRM_NODE_PRIMARY, DRM_NODE_RENDER}) {
       if ((d->available_nodes & (1 << type)) != 0 &&
           NodeMatchesDevice(d->nodes[type], *device)) {
@@ -94,8 +95,8 @@ std::string FindRenderNode(std::optional<dev_t> device) {
     return matching_render_node;
   }
   if (device.has_value()) {
-    FML_LOG(WARNING) << "Unable to find render node for compositor device, "
-                        "using "
+    FML_LOG(WARNING) << "Unable to find render node for the display server's "
+                        "device, using "
                      << first_render_node;
   }
   return first_render_node;
@@ -150,6 +151,8 @@ bool GpuDevice::Initialize(std::optional<dev_t> device) {
     return false;
   }
 
+  // Contexts are made current without surfaces or configs, as Flutter
+  // renders into framebuffers.
   const char* extensions = eglQueryString(display_, EGL_EXTENSIONS);
   for (const char* required :
        {"EGL_KHR_surfaceless_context", "EGL_KHR_no_config_context"}) {
@@ -172,20 +175,23 @@ void GpuDevice::InitializeDmabufImport(const char* extensions) {
   if (!HasExtension(extensions, "EGL_EXT_image_dma_buf_import")) {
     return;
   }
-  CreateImage = reinterpret_cast<PFNEGLCREATEIMAGEKHRPROC>(
+  create_image_ = reinterpret_cast<PFNEGLCREATEIMAGEKHRPROC>(
       eglGetProcAddress("eglCreateImageKHR"));
-  DestroyImage = reinterpret_cast<PFNEGLDESTROYIMAGEKHRPROC>(
+  destroy_image_ = reinterpret_cast<PFNEGLDESTROYIMAGEKHRPROC>(
       eglGetProcAddress("eglDestroyImageKHR"));
-  ImageTargetTexture2D = reinterpret_cast<PFNGLEGLIMAGETARGETTEXTURE2DOESPROC>(
-      eglGetProcAddress("glEGLImageTargetTexture2DOES"));
-  supports_dmabuf_import_ = CreateImage != nullptr && DestroyImage != nullptr &&
-                            ImageTargetTexture2D != nullptr;
+  image_target_texture_2d_ =
+      reinterpret_cast<PFNGLEGLIMAGETARGETTEXTURE2DOESPROC>(
+          eglGetProcAddress("glEGLImageTargetTexture2DOES"));
+  supports_dmabuf_import_ = create_image_ != nullptr &&
+                            destroy_image_ != nullptr &&
+                            image_target_texture_2d_ != nullptr;
   supports_dmabuf_modifiers_ =
       supports_dmabuf_import_ &&
       HasExtension(extensions, "EGL_EXT_image_dma_buf_import_modifiers");
   if (supports_dmabuf_modifiers_) {
-    QueryDmaBufModifiers = reinterpret_cast<PFNEGLQUERYDMABUFMODIFIERSEXTPROC>(
-        eglGetProcAddress("eglQueryDmaBufModifiersEXT"));
+    query_dmabuf_modifiers_ =
+        reinterpret_cast<PFNEGLQUERYDMABUFMODIFIERSEXTPROC>(
+            eglGetProcAddress("eglQueryDmaBufModifiersEXT"));
   }
 }
 
@@ -262,8 +268,16 @@ EGLImageKHR GpuDevice::ImportDmabuf(int width,
   }
   attributes.push_back(EGL_NONE);
 
-  return CreateImage(display_, EGL_NO_CONTEXT, EGL_LINUX_DMA_BUF_EXT, nullptr,
-                     attributes.data());
+  return create_image_(display_, EGL_NO_CONTEXT, EGL_LINUX_DMA_BUF_EXT, nullptr,
+                       attributes.data());
+}
+
+void GpuDevice::DestroyImage(EGLImageKHR image) {
+  destroy_image_(display_, image);
+}
+
+void GpuDevice::SetTextureImage(EGLImageKHR image, GLenum target) {
+  image_target_texture_2d_(target, image);
 }
 
 bool GpuDevice::IsExternalOnly(uint32_t format, uint64_t modifier) {
@@ -292,7 +306,8 @@ bool GpuDevice::IsExternalOnly(uint32_t format, uint64_t modifier) {
         return false;
     }
   };
-  if (QueryDmaBufModifiers == nullptr || modifier == DRM_FORMAT_MOD_INVALID) {
+  if (query_dmabuf_modifiers_ == nullptr ||
+      modifier == DRM_FORMAT_MOD_INVALID) {
     return !is_rgb();
   }
 
@@ -305,13 +320,13 @@ bool GpuDevice::IsExternalOnly(uint32_t format, uint64_t modifier) {
 
   bool external_only = !is_rgb();
   EGLint count = 0;
-  if (QueryDmaBufModifiers(display_, static_cast<EGLint>(format), 0, nullptr,
-                           nullptr, &count) &&
+  if (query_dmabuf_modifiers_(display_, static_cast<EGLint>(format), 0, nullptr,
+                              nullptr, &count) &&
       count > 0) {
     std::vector<EGLuint64KHR> modifiers(count);
     std::vector<EGLBoolean> external(count);
-    if (QueryDmaBufModifiers(display_, static_cast<EGLint>(format), count,
-                             modifiers.data(), external.data(), &count)) {
+    if (query_dmabuf_modifiers_(display_, static_cast<EGLint>(format), count,
+                                modifiers.data(), external.data(), &count)) {
       for (EGLint i = 0; i < count; i++) {
         if (modifiers[i] == modifier) {
           external_only = external[i] == EGL_TRUE;
@@ -325,19 +340,19 @@ bool GpuDevice::IsExternalOnly(uint32_t format, uint64_t modifier) {
 }
 
 std::vector<uint64_t> GpuDevice::GetRenderModifiers(uint32_t format) {
-  if (QueryDmaBufModifiers == nullptr) {
+  if (query_dmabuf_modifiers_ == nullptr) {
     return {};
   }
   EGLint count = 0;
-  if (!QueryDmaBufModifiers(display_, static_cast<EGLint>(format), 0, nullptr,
-                            nullptr, &count) ||
+  if (!query_dmabuf_modifiers_(display_, static_cast<EGLint>(format), 0,
+                               nullptr, nullptr, &count) ||
       count <= 0) {
     return {};
   }
   std::vector<EGLuint64KHR> modifiers(count);
   std::vector<EGLBoolean> external(count);
-  if (!QueryDmaBufModifiers(display_, static_cast<EGLint>(format), count,
-                            modifiers.data(), external.data(), &count)) {
+  if (!query_dmabuf_modifiers_(display_, static_cast<EGLint>(format), count,
+                               modifiers.data(), external.data(), &count)) {
     return {};
   }
   std::vector<uint64_t> result;

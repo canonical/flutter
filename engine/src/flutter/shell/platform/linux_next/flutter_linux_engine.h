@@ -273,6 +273,9 @@ class FlutterLinuxEngine : public PlatformMessenger,
 
   FlutterLinuxApplication* application_;
   Properties properties_;
+
+  // The flutter tool passes engine switches (e.g. the VM service port) in the
+  // environment.
   std::vector<std::string> switches_;
 
   FlutterEngineProcTable embedder_api_ = {};

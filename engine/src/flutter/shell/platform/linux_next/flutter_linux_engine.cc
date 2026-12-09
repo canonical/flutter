@@ -149,6 +149,8 @@ FlutterLinuxEngine::~FlutterLinuxEngine() {
   mouse_cursor_plugin_.reset();
   keyboard_manager_.reset();
 
+  // The engine has stopped rendering, so the buffers can be freed before the
+  // contexts they were created in.
   compositor_.reset();
   egl_.reset();
 

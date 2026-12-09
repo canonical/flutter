@@ -34,7 +34,7 @@ class KmsPlatformView::KmsBuffer : public LinuxPlatformView::Buffer {
     Remove();
     // The GPU keeps the memory until it has finished any drawing using it.
     if (image_ != EGL_NO_IMAGE_KHR) {
-      gpu_->DestroyImage(gpu_->display(), image_);
+      gpu_->DestroyImage(image_);
     }
   }
 
@@ -156,7 +156,7 @@ uint64_t KmsPlatformView::Draw(
   GLuint texture = 0;
   glGenTextures(1, &texture);
   glBindTexture(target, texture);
-  gpu->ImageTargetTexture2D(target, buffer->image());
+  gpu->SetTextureImage(buffer->image(), target);
   glBindTexture(target, saved_texture);
   bool drawn = draw(target, texture);
   // The texture is kept until the GPU has finished drawing with it.

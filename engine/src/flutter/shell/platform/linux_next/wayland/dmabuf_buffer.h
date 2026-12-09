@@ -12,8 +12,10 @@
 #include "flutter/fml/macros.h"
 #include "flutter/shell/platform/linux_next/dmabuf_image.h"
 #include "flutter/shell/platform/linux_next/render_buffer.h"
-#include "flutter/shell/platform/linux_next/third_party/wayland_protocols/linux-dmabuf-v1-client-protocol.h"
 #include "flutter/shell/platform/linux_next/third_party/wayland_protocols/wayland-client-protocol.h"
+
+// Uses the core protocol, so is included after it.
+#include "flutter/shell/platform/linux_next/third_party/wayland_protocols/linux-dmabuf-v1-client-protocol.h"
 
 namespace flutter {
 
@@ -30,8 +32,10 @@ class DmabufBuffer : public RenderBuffer {
   // format. The driver only chooses the layout implicitly if they include
   // DRM_FORMAT_MOD_INVALID.
   //
-  // The wl_buffer is created using |dmabuf|, so events for it are dispatched
-  // on that object's queue.
+  // The wl_buffer is created using |dmabuf| on |display|, and its events are
+  // dispatched on |queue|, or the default queue if it is nullptr. Blocks
+  // until the compositor has imported the buffer, returning nullptr if it
+  // can't.
   //
   // If |depth_stencil| is true a depth/stencil attachment is added to the
   // framebuffer.
@@ -45,6 +49,8 @@ class DmabufBuffer : public RenderBuffer {
       GpuDevice* gpu,
       EGLManager* egl,
       VulkanDevice* vulkan,
+      wl_display* display,
+      wl_event_queue* queue,
       zwp_linux_dmabuf_v1* dmabuf,
       const std::vector<uint64_t>& modifiers,
       int width,
@@ -73,6 +79,8 @@ class DmabufBuffer : public RenderBuffer {
   DmabufBuffer(GpuDevice* gpu, EGLManager* egl, int width, int height);
 
   bool Initialize(VulkanDevice* vulkan,
+                  wl_display* display,
+                  wl_event_queue* queue,
                   zwp_linux_dmabuf_v1* dmabuf,
                   const std::vector<uint64_t>& modifiers,
                   bool depth_stencil);

@@ -246,10 +246,17 @@ class WaylandDisplay : public NativeDisplay {
   clockid_t presentation_clock_ = CLOCK_MONOTONIC;
 
   std::optional<dev_t> main_device_;
+
+  // The format table from dmabuf feedback, only kept while it is received.
   std::vector<FormatTableEntry> format_table_;
+
+  // The modifiers the compositor supports for each format.
   std::map<uint32_t, std::vector<uint64_t>> modifiers_;
 
+  // True between preparing to read events and reading or cancelling.
   bool read_prepared_ = false;
+
+  // True once the connection has failed.
   bool failed_ = false;
 
   FML_DISALLOW_COPY_AND_ASSIGN(WaylandDisplay);

@@ -57,7 +57,7 @@ class RenderBuffer {
   wl_buffer* buffer() const { return buffer_.get(); }
 
   // True from when the buffer is committed to a surface until the compositor
-  // releases it.
+  // releases it. The buffer must not be rendered into while busy.
   bool busy() const { return busy_; }
   void set_busy(bool busy) { busy_ = busy; }
 
@@ -88,6 +88,9 @@ class RenderBuffer {
   GLuint depth_stencil_ = 0;
   GLuint framebuffer_ = 0;
   WlBuffer buffer_;
+
+  // Set on the raster thread and cleared on the thread that dispatches the
+  // buffer's events.
   std::atomic<bool> busy_ = false;
 
   FML_DISALLOW_COPY_AND_ASSIGN(RenderBuffer);

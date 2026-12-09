@@ -81,8 +81,8 @@ class Compositor {
   // the platform thread.
   void AddView(FlutterViewId view_id, FlutterLinuxView* view);
 
-  // Stops presenting frames to the view with |view_id|. Called on the
-  // platform thread.
+  // Stops presenting frames to the view with |view_id|. Once this returns
+  // the view is no longer used. Called on the platform thread.
   void RemoveView(FlutterViewId view_id);
 
   // The Vulkan device Flutter renders with, or nullptr if it renders with
@@ -157,7 +157,8 @@ class Compositor {
 
   // Returns a buffer of the given size from the pool for |view_id|,
   // allocating one if necessary. Returns nullptr, dropping the frame, if a
-  // buffer can't be allocated or the compositor is holding on to too many.
+  // buffer can't be allocated or the display server is holding on to all of
+  // them.
   PoolBuffer* GetBuffer(FlutterViewId view_id, int width, int height);
 
   // Allocates a new buffer of the given size. Falls back to shared memory if
@@ -169,7 +170,7 @@ class Compositor {
                 int width,
                 int height);
 
-  // Returns a free buffer of the given size from |pool| or nullptr.
+  // Returns a free buffer of the given size from |pool|, or nullptr.
   // Frees the buffers of views that have been removed, once the engine has
   // finished with them.
   void RemoveUnusedPools();
@@ -227,7 +228,7 @@ class Compositor {
   bool SignalWhenRenderingComplete(const std::vector<PoolBuffer*>& buffers,
                                    const std::vector<Window::SyncPoints>& sync);
 
-  // Processes buffer release events from the compositor.
+  // Processes buffer release events from the display server.
   void DispatchBufferEvents();
 
   // Waits for a buffer release event, up to |timeout_ms|. Returns false if

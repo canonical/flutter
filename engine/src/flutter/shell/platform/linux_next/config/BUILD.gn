@@ -4,7 +4,7 @@
 
 import("//build/config/linux/pkg_config.gni")
 
-# The only system libraries the Linux embedder depends on.
+# The system libraries the Linux Next embedder depends on.
 _pkg_configs = [
   {
     name = "egl"
@@ -36,6 +36,12 @@ _pkg_configs = [
   {
     name = "xkbcommon"
     packages = [ "xkbcommon" ]
+  },
+
+  # Only used by tests.
+  {
+    name = "wayland_server"
+    packages = [ "wayland-server" ]
   },
 ]
 

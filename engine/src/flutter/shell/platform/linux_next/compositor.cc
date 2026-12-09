@@ -682,15 +682,17 @@ std::unique_ptr<RenderBuffer> Compositor::AllocateBuffer(int width,
                                  vulkan_);
   }
   if (use_dmabuf_) {
-    std::unique_ptr<RenderBuffer> buffer =
-        DmabufBuffer::Create(gpu_, egl_, vulkan_, dmabuf_wrapper_,
-                             display_->GetModifiers(DmabufBuffer::kFormat),
-                             width, height, depth_stencil);
+    std::unique_ptr<RenderBuffer> buffer = DmabufBuffer::Create(
+        gpu_, egl_, vulkan_, display_->display(), queue_.get(), dmabuf_wrapper_,
+        display_->GetModifiers(DmabufBuffer::kFormat), width, height,
+        depth_stencil);
     if (buffer) {
       dmabuf_allocated_ = true;
       return buffer;
     }
-    // Vulkan can only render into dmabufs.
+    // Once dmabufs work, a failure is likely to be temporary (e.g. out of
+    // memory), so don't switch to the slower path. Vulkan can only render
+    // into dmabufs.
     if (dmabuf_allocated_ || vulkan_ != nullptr) {
       return nullptr;
     }

@@ -4,7 +4,7 @@
 
 #include "flutter/generated_plugin_registrant.h"
 
-int main(int argc, char** argv) {
+int main(int argc, char **argv) {
   flutter::FlutterDesktopResult result;
   auto application = flutter::FlutterDesktopApplication::create(&result);
   if (!application) {

@@ -27,16 +27,11 @@ namespace flutter {
 
 // The GPU that Flutter renders with, shared by all engines.
 //
-// Rendering is done without EGL surfaces: Flutter draws into framebuffers
-// backed by GBM buffers that are shared with the compositor as dmabufs, or
-// copied into shared memory if that is not possible.
-//
 // This may be used from any thread.
 class GpuDevice {
  public:
-  // Opens a render node and initializes EGL on it. If |device| is set, the
-  // render node for that device is used, otherwise the first available render
-  // node is used. Returns nullptr on failure.
+  // Opens the render node for |device|, or any render node if |device| isn't
+  // set. Returns nullptr on failure.
   static std::unique_ptr<GpuDevice> Create(std::optional<dev_t> device);
 
   ~GpuDevice();
@@ -62,6 +57,9 @@ class GpuDevice {
     uint32_t stride;
   };
 
+  // The maximum number of planes a dmabuf can have.
+  static constexpr size_t kMaxDmabufPlanes = 4;
+
   // Imports a dmabuf as an EGLImage, which must be destroyed with
   // DestroyImage. |modifier| is DRM_FORMAT_MOD_INVALID if the layout is
   // implied by the driver. |extra_attributes|, which may be nullptr, are
@@ -76,8 +74,11 @@ class GpuDevice {
                            size_t n_planes,
                            const EGLint* extra_attributes = nullptr);
 
-  // The maximum number of planes a dmabuf can have.
-  static constexpr size_t kMaxDmabufPlanes = 4;
+  // Destroys an image returned by ImportDmabuf.
+  void DestroyImage(EGLImageKHR image);
+
+  // Uses |image| as the storage of the texture bound to |target|.
+  void SetTextureImage(EGLImageKHR image, GLenum target = GL_TEXTURE_2D);
 
   // Returns true if dmabufs with |format| (a DRM fourcc) and |modifier| can
   // only be sampled as GL_TEXTURE_EXTERNAL_OES, e.g. YUV formats. May be
@@ -98,13 +99,6 @@ class GpuDevice {
   // DMA_BUF_IOCTL_EXPORT_SYNC_FILE, added in Linux 6.0). This is checked by
   // allocating a buffer the first time it is called.
   bool SupportsDmabufSyncFiles();
-
-  // Extension functions used to import dmabufs. Only set if
-  // supports_dmabuf_import() is true.
-  PFNEGLCREATEIMAGEKHRPROC CreateImage = nullptr;
-  PFNEGLDESTROYIMAGEKHRPROC DestroyImage = nullptr;
-  PFNGLEGLIMAGETARGETTEXTURE2DOESPROC ImageTargetTexture2D = nullptr;
-  PFNEGLQUERYDMABUFMODIFIERSEXTPROC QueryDmaBufModifiers = nullptr;
 
   // Extension functions used to create and wait for native fences. They are
   // nullptr if EGL doesn't support native fences, which
@@ -134,6 +128,10 @@ class GpuDevice {
   EGLDisplay display_ = EGL_NO_DISPLAY;
   bool supports_dmabuf_import_ = false;
   bool supports_dmabuf_modifiers_ = false;
+  PFNEGLCREATEIMAGEKHRPROC create_image_ = nullptr;
+  PFNEGLDESTROYIMAGEKHRPROC destroy_image_ = nullptr;
+  PFNGLEGLIMAGETARGETTEXTURE2DOESPROC image_target_texture_2d_ = nullptr;
+  PFNEGLQUERYDMABUFMODIFIERSEXTPROC query_dmabuf_modifiers_ = nullptr;
   bool supports_explicit_sync_ = false;
 
   // Set the first time SupportsDmabufSyncFiles() is called.

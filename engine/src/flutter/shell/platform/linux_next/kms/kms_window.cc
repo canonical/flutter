@@ -70,7 +70,7 @@ struct KmsWindow::Buffer {
       glDeleteTextures(1, &texture);
     }
     if (image != EGL_NO_IMAGE_KHR) {
-      gpu->DestroyImage(gpu->display(), image);
+      gpu->DestroyImage(image);
     }
     if (bo != nullptr) {
       gbm_bo_destroy(bo);
@@ -366,7 +366,7 @@ std::unique_ptr<KmsWindow::Buffer> KmsWindow::CreateBuffer(
   glGetIntegerv(GL_FRAMEBUFFER_BINDING, &saved_framebuffer);
   glGenTextures(1, &buffer->texture);
   glBindTexture(GL_TEXTURE_2D, buffer->texture);
-  gpu->ImageTargetTexture2D(GL_TEXTURE_2D, buffer->image);
+  gpu->SetTextureImage(buffer->image);
   glGenFramebuffers(1, &buffer->framebuffer);
   glBindFramebuffer(GL_FRAMEBUFFER, buffer->framebuffer);
   glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D,

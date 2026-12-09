@@ -17,7 +17,7 @@
 #include <vector>
 
 #include "flutter/fml/macros.h"
-#include "flutter/shell/platform/common/path_utils.h"
+#include "flutter/fml/paths.h"
 #include "flutter/shell/platform/linux_next/compositor.h"
 #include "flutter/shell/platform/linux_next/egl_manager.h"
 #include "flutter/shell/platform/linux_next/external_texture.h"
@@ -149,7 +149,10 @@ std::filesystem::path ResolvePath(const char* path) {
   }
   std::filesystem::path result(path);
   if (result.is_relative()) {
-    result = flutter::GetExecutableDirectory() / result;
+    auto [ok, executable_directory] = fml::paths::GetExecutableDirectoryPath();
+    if (ok) {
+      result = std::filesystem::path(executable_directory) / result;
+    }
   }
   return result;
 }
