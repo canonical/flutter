@@ -45,11 +45,6 @@ uint64_t ToMicros(EventLoop::TimePoint time) {
       .count();
 }
 
-// Returns the event loop time for a Wayland event time.
-EventLoop::TimePoint ToTimePoint(uint32_t time) {
-  return EventLoop::TimePoint(std::chrono::microseconds(EventTime(time)));
-}
-
 }  // namespace
 
 const wl_seat_listener WaylandSeat::kSeatListener = {
@@ -192,16 +187,17 @@ KeyboardKey WaylandSeat::ResolveKey(uint32_t keycode) {
   return key_resolver_.Resolve(*xkb_keyboard_, keycode);
 }
 
-void WaylandSeat::StartRepeat(uint32_t keycode,
-                              EventLoop::TimePoint press_time) {
+void WaylandSeat::StartRepeat(uint32_t keycode) {
   StopRepeat();
   if (repeat_rate_ <= 0 || !xkb_keyboard_->KeyRepeats(keycode)) {
     return;
   }
   repeat_keycode_ = keycode;
   uint64_t generation = repeat_generation_;
+  // Count the delay from now rather than the event time, so a press that
+  // arrives late doesn't repeat before its release is handled.
   EventLoop::TimePoint target_time =
-      press_time + std::chrono::milliseconds(repeat_delay_);
+      EventLoop::Clock::now() + std::chrono::milliseconds(repeat_delay_);
   event_loop_->PostTask(
       [this, alive = std::weak_ptr<bool>(alive_), generation, target_time]() {
         if (!alive.expired()) {
@@ -710,7 +706,7 @@ void WaylandSeat::KeyboardKeyEvent(void* data,
   uint32_t keycode = key + 8;
   bool pressed = state == WL_KEYBOARD_KEY_STATE_PRESSED;
   if (pressed) {
-    self->StartRepeat(keycode, ToTimePoint(time));
+    self->StartRepeat(keycode);
   } else if (keycode == self->repeat_keycode_) {
     self->StopRepeat();
   }

@@ -224,7 +224,7 @@ class WaylandSeat {
   KeyboardKey ResolveKey(uint32_t keycode);
 
   // Starts repeating |keycode| if it repeats, replacing any repeating key.
-  void StartRepeat(uint32_t keycode, EventLoop::TimePoint press_time);
+  void StartRepeat(uint32_t keycode);
   void StopRepeat();
 
   // Sends a repeat of the repeating key if |generation| is still current,
