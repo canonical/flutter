@@ -7,6 +7,7 @@
 
 #include <cstdint>
 #include <map>
+#include <optional>
 
 #include "flutter/fml/macros.h"
 #include "flutter/shell/platform/linux_next/input_handler.h"
@@ -91,8 +92,7 @@ class WaylandSeat {
   wl_surface* pointer_focus_ = nullptr;
 
   // The scrolling in the current pointer frame, if any.
-  bool has_scroll_ = false;
-  PointerScroll scroll_;
+  std::optional<PointerScroll> scroll_;
   uint64_t scroll_time_ = 0;
 
   FML_DISALLOW_COPY_AND_ASSIGN(WaylandSeat);

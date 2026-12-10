@@ -63,7 +63,7 @@ void WaylandSeat::SetInputHandler(wl_surface* surface, InputHandler* handler) {
   handlers_.erase(surface);
   if (pointer_focus_ == surface) {
     pointer_focus_ = nullptr;
-    has_scroll_ = false;
+    scroll_.reset();
   }
 }
 
@@ -73,21 +73,21 @@ InputHandler* WaylandSeat::HandlerFor(wl_surface* surface) const {
 }
 
 void WaylandSeat::AddScroll(uint32_t time) {
-  if (!has_scroll_) {
-    has_scroll_ = true;
-    scroll_ = PointerScroll();
+  if (!scroll_) {
+    scroll_.emplace();
   }
   scroll_time_ = EventTime(time);
 }
 
 void WaylandSeat::FlushScroll() {
-  if (!has_scroll_) {
+  if (!scroll_) {
     return;
   }
-  has_scroll_ = false;
+  PointerScroll scroll = *scroll_;
+  scroll_.reset();
   InputHandler* handler = HandlerFor(pointer_focus_);
   if (handler != nullptr) {
-    handler->OnPointerScroll(scroll_time_, scroll_);
+    handler->OnPointerScroll(scroll_time_, scroll);
   }
 }
 
@@ -103,7 +103,7 @@ void WaylandSeat::SeatCapabilities(void* data,
     InputHandler* handler = self->HandlerFor(self->pointer_focus_);
     self->pointer_.reset();
     self->pointer_focus_ = nullptr;
-    self->has_scroll_ = false;
+    self->scroll_.reset();
     if (handler != nullptr) {
       handler->OnPointerLeave(MonotonicMicros());
     }
@@ -120,7 +120,7 @@ void WaylandSeat::PointerEnter(void* data,
                                wl_fixed_t y) {
   auto* self = static_cast<WaylandSeat*>(data);
   self->pointer_focus_ = surface;
-  self->has_scroll_ = false;
+  self->scroll_.reset();
   InputHandler* handler = self->HandlerFor(surface);
   if (handler != nullptr) {
     handler->OnPointerEnter(MonotonicMicros(), wl_fixed_to_double(x),
@@ -176,9 +176,9 @@ void WaylandSeat::PointerAxis(void* data,
   auto* self = static_cast<WaylandSeat*>(data);
   self->AddScroll(time);
   if (axis == WL_POINTER_AXIS_HORIZONTAL_SCROLL) {
-    self->scroll_.dx += wl_fixed_to_double(value);
+    self->scroll_->dx += wl_fixed_to_double(value);
   } else {
-    self->scroll_.dy += wl_fixed_to_double(value);
+    self->scroll_->dy += wl_fixed_to_double(value);
   }
   // Before version 5 events aren't grouped into frames.
   if (wl_pointer_get_version(pointer) < WL_POINTER_FRAME_SINCE_VERSION) {
@@ -194,12 +194,11 @@ void WaylandSeat::PointerAxisSource(void* data,
                                     wl_pointer* pointer,
                                     uint32_t axis_source) {
   auto* self = static_cast<WaylandSeat*>(data);
-  if (!self->has_scroll_) {
-    self->has_scroll_ = true;
-    self->scroll_ = PointerScroll();
+  if (!self->scroll_) {
+    self->scroll_.emplace();
     self->scroll_time_ = MonotonicMicros();
   }
-  self->scroll_.source = axis_source;
+  self->scroll_->source = axis_source;
 }
 
 void WaylandSeat::PointerAxisStop(void* data,
@@ -208,7 +207,7 @@ void WaylandSeat::PointerAxisStop(void* data,
                                   uint32_t axis) {
   auto* self = static_cast<WaylandSeat*>(data);
   self->AddScroll(time);
-  self->scroll_.stop = true;
+  self->scroll_->stop = true;
 }
 
 // The distance in PointerAxis is used instead, as it is also provided for
