@@ -4,33 +4,9 @@
 
 #include "flutter/shell/platform/linux_next/wayland/wayland_seat.h"
 
-#include <ctime>
+#include "flutter/shell/platform/linux_next/monotonic_time.h"
 
 namespace flutter {
-
-namespace {
-
-uint64_t MonotonicMicros() {
-  timespec time;
-  clock_gettime(CLOCK_MONOTONIC, &time);
-  return static_cast<uint64_t>(time.tv_sec) * 1000000 + time.tv_nsec / 1000;
-}
-
-// Converts a Wayland event time, which is in milliseconds and wraps every 49
-// days, to microseconds on CLOCK_MONOTONIC. Compositors use CLOCK_MONOTONIC
-// for event times, but if this one doesn't the current time is used.
-uint64_t EventTime(uint32_t time) {
-  constexpr uint32_t kMaxEventAge = 10000;
-  uint64_t now = MonotonicMicros();
-  uint64_t now_millis = now / 1000;
-  uint32_t age = static_cast<uint32_t>(now_millis) - time;
-  if (age > kMaxEventAge) {
-    return now;
-  }
-  return (now_millis - age) * 1000;
-}
-
-}  // namespace
 
 const wl_seat_listener WaylandSeat::kSeatListener = {
     .capabilities = SeatCapabilities,
@@ -76,7 +52,7 @@ void WaylandSeat::AddScroll(uint32_t time) {
   if (!scroll_) {
     scroll_.emplace();
   }
-  scroll_time_ = EventTime(time);
+  scroll_time_ = EventTimeToMicros(time);
 }
 
 void WaylandSeat::FlushScroll() {
@@ -149,7 +125,7 @@ void WaylandSeat::PointerMotion(void* data,
   auto* self = static_cast<WaylandSeat*>(data);
   InputHandler* handler = self->HandlerFor(self->pointer_focus_);
   if (handler != nullptr) {
-    handler->OnPointerMotion(EventTime(time), wl_fixed_to_double(x),
+    handler->OnPointerMotion(EventTimeToMicros(time), wl_fixed_to_double(x),
                              wl_fixed_to_double(y));
   }
 }
@@ -163,7 +139,7 @@ void WaylandSeat::PointerButton(void* data,
   auto* self = static_cast<WaylandSeat*>(data);
   InputHandler* handler = self->HandlerFor(self->pointer_focus_);
   if (handler != nullptr) {
-    handler->OnPointerButton(EventTime(time), button,
+    handler->OnPointerButton(EventTimeToMicros(time), button,
                              state == WL_POINTER_BUTTON_STATE_PRESSED);
   }
 }

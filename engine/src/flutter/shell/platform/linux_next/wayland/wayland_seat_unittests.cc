@@ -6,13 +6,13 @@
 
 #include <linux/input-event-codes.h>
 
-#include <ctime>
 #include <memory>
 #include <sstream>
 #include <string>
 #include <vector>
 
 #include "flutter/shell/platform/linux_next/event_loop.h"
+#include "flutter/shell/platform/linux_next/monotonic_time.h"
 #include "flutter/shell/platform/linux_next/testing/fake_wayland_compositor.h"
 #include "flutter/shell/platform/linux_next/wayland/wayland_display.h"
 #include "gmock/gmock.h"
@@ -24,12 +24,6 @@ namespace {
 
 using ::testing::ElementsAre;
 using ::testing::IsEmpty;
-
-uint64_t MonotonicMicros() {
-  timespec time;
-  clock_gettime(CLOCK_MONOTONIC, &time);
-  return static_cast<uint64_t>(time.tv_sec) * 1000000 + time.tv_nsec / 1000;
-}
 
 uint64_t MonotonicMillis() {
   return MonotonicMicros() / 1000;
