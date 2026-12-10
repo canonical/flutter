@@ -16,6 +16,8 @@
 #include "flutter/shell/platform/linux_next/compositor.h"
 #include "flutter/shell/platform/linux_next/egl_manager.h"
 #include "flutter/shell/platform/linux_next/flutter_linux_application.h"
+#include "flutter/shell/platform/linux_next/platform_handler.h"
+#include "flutter/shell/platform/linux_next/platform_messenger.h"
 #include "flutter/shell/platform/linux_next/public/flutter_linux_result.h"
 
 namespace flutter {
@@ -30,7 +32,7 @@ constexpr FlutterViewId kImplicitViewId = 0;
 
 // An instance of the Flutter engine, running on the platform thread of an
 // application.
-class FlutterLinuxEngine {
+class FlutterLinuxEngine : public PlatformMessenger {
  public:
   struct Properties {
     std::filesystem::path assets_path;
@@ -47,7 +49,7 @@ class FlutterLinuxEngine {
       Properties properties,
       FlutterLinuxResult* result);
 
-  ~FlutterLinuxEngine();
+  ~FlutterLinuxEngine() override;
 
   // Starts running Dart code.
   //
@@ -85,6 +87,15 @@ class FlutterLinuxEngine {
   // Called when the user requests |view| be closed.
   void OnViewCloseRequested(FlutterLinuxView* view);
 
+  // |PlatformMessenger|
+  void SendMessage(const std::string& channel,
+                   const std::vector<uint8_t>& message,
+                   ReplyCallback reply) override;
+
+  // |PlatformMessenger|
+  void SetMessageHandler(const std::string& channel,
+                         MessageHandler handler) override;
+
  private:
   FlutterLinuxEngine(FlutterLinuxApplication* application,
                      Properties properties);
@@ -119,6 +130,12 @@ class FlutterLinuxEngine {
   // The views of this engine, which are owned by their creators.
   std::map<FlutterViewId, FlutterLinuxView*> views_;
   FlutterViewId next_view_id_ = 0;
+
+  // Handlers for messages from the framework, by channel. Declared before
+  // the plugins so they can remove their handlers when destroyed.
+  std::map<std::string, MessageHandler> message_handlers_;
+
+  std::unique_ptr<PlatformHandler> platform_handler_;
 
   // Tasks scheduled on the event loop hold a weak reference to this, so they
   // don't run after the engine is destroyed.
