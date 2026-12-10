@@ -28,8 +28,16 @@ class TestDelegate : public PointerEventConverter::Delegate {
     events.insert(events.end(), new_events, new_events + count);
   }
 
+  void OnPointerEntered() override {
+    // The cursor is set before the framework sees the pointer.
+    entered_events.push_back(events.size());
+  }
+
   double scale = 1.0;
   std::vector<FlutterPointerEvent> events;
+
+  // The number of events sent before each OnPointerEntered call.
+  std::vector<size_t> entered_events;
 };
 
 }  // namespace
@@ -74,6 +82,17 @@ TEST(PointerEventConverterTest, CanConvertMouseClick) {
   EXPECT_EQ(delegate.events[0].y, 40);
   EXPECT_EQ(delegate.events[4].x, 24);
   EXPECT_EQ(delegate.events[4].y, 44);
+}
+
+TEST(PointerEventConverterTest, EnterNotifiesDelegate) {
+  TestDelegate delegate;
+  PointerEventConverter converter(&delegate, kViewId);
+
+  converter.OnPointerEnter(0, 0, 0);
+  converter.OnPointerLeave(0);
+  converter.OnPointerEnter(0, 0, 0);
+
+  EXPECT_EQ(delegate.entered_events, (std::vector<size_t>{0, 2}));
 }
 
 TEST(PointerEventConverterTest, IgnoresUnknownButton) {
