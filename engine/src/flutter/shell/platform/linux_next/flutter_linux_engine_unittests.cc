@@ -405,6 +405,132 @@ TEST_F(FlutterLinuxEngineTest, RespondsToPlatformMessages) {
             std::vector<const FlutterPlatformMessageResponseHandle*>{handle});
 }
 
+TEST_F(FlutterLinuxEngineTest, SendsPlatformMessagesToHandlers) {
+  CreateEngine({});
+  FlutterPlatformMessageCallback message_callback = nullptr;
+  void* message_user_data = nullptr;
+  engine_->embedder_api().Run = MOCK_ENGINE_PROC(
+      Run, ([&](size_t version, const FlutterRendererConfig* config,
+                const FlutterProjectArgs* args, void* user_data,
+                FLUTTER_API_SYMBOL(FlutterEngine)* engine_out) {
+        message_callback = args->platform_message_callback;
+        message_user_data = user_data;
+        *engine_out = kEngineHandle;
+        return kSuccess;
+      }));
+  std::vector<std::vector<uint8_t>> responses;
+  engine_->embedder_api().SendPlatformMessageResponse =
+      MOCK_ENGINE_PROC(SendPlatformMessageResponse,
+                       ([&](FLUTTER_API_SYMBOL(FlutterEngine) engine,
+                            const FlutterPlatformMessageResponseHandle* handle,
+                            const uint8_t* data, size_t data_length) {
+                         responses.emplace_back(data, data + data_length);
+                         return kSuccess;
+                       }));
+  std::vector<uint8_t> received;
+  engine_->SetMessageHandler("respond",
+                             [&](const uint8_t* data, size_t size,
+                                 PlatformMessenger::ResponseCallback respond) {
+                               received.assign(data, data + size);
+                               respond({4, 5});
+                             });
+  engine_->SetMessageHandler(
+      "ignore", [](const uint8_t* data, size_t size,
+                   PlatformMessenger::ResponseCallback respond) {});
+
+  EXPECT_EQ(engine_->Run(), kFlutterLinuxResultSuccess);
+  ASSERT_NE(message_callback, nullptr);
+
+  const uint8_t data[] = {1, 2, 3};
+  FlutterPlatformMessage message = {};
+  message.struct_size = sizeof(FlutterPlatformMessage);
+  message.channel = "respond";
+  message.message = data;
+  message.message_size = sizeof(data);
+  message.response_handle =
+      reinterpret_cast<const FlutterPlatformMessageResponseHandle*>(0x5678);
+  message_callback(&message, message_user_data);
+  EXPECT_EQ(received, (std::vector<uint8_t>{1, 2, 3}));
+
+  // A handler that doesn't respond sends an empty response.
+  message.channel = "ignore";
+  message_callback(&message, message_user_data);
+
+  // Removed handlers no longer receive messages.
+  engine_->SetMessageHandler("respond", nullptr);
+  received.clear();
+  message.channel = "respond";
+  message_callback(&message, message_user_data);
+  EXPECT_TRUE(received.empty());
+
+  EXPECT_EQ(responses, (std::vector<std::vector<uint8_t>>{{4, 5}, {}, {}}));
+}
+
+TEST_F(FlutterLinuxEngineTest, CanSendPlatformMessageWithReply) {
+  CreateEngine({});
+  auto* handle =
+      reinterpret_cast<FlutterPlatformMessageResponseHandle*>(0x5678);
+  FlutterDataCallback data_callback = nullptr;
+  void* data_user_data = nullptr;
+  engine_->embedder_api().PlatformMessageCreateResponseHandle =
+      MOCK_ENGINE_PROC(PlatformMessageCreateResponseHandle,
+                       ([&](FLUTTER_API_SYMBOL(FlutterEngine) engine,
+                            FlutterDataCallback callback, void* user_data,
+                            FlutterPlatformMessageResponseHandle** handle_out) {
+                         data_callback = callback;
+                         data_user_data = user_data;
+                         *handle_out = handle;
+                         return kSuccess;
+                       }));
+  std::string sent_channel;
+  std::vector<uint8_t> sent_message;
+  engine_->embedder_api().SendPlatformMessage = MOCK_ENGINE_PROC(
+      SendPlatformMessage, ([&](FLUTTER_API_SYMBOL(FlutterEngine) engine,
+                                const FlutterPlatformMessage* message) {
+        EXPECT_EQ(message->response_handle, handle);
+        sent_channel = message->channel;
+        sent_message.assign(message->message,
+                            message->message + message->message_size);
+        return kSuccess;
+      }));
+  int release_count = 0;
+  engine_->embedder_api().PlatformMessageReleaseResponseHandle =
+      MOCK_ENGINE_PROC(PlatformMessageReleaseResponseHandle,
+                       ([&](FLUTTER_API_SYMBOL(FlutterEngine) engine,
+                            FlutterPlatformMessageResponseHandle* response) {
+                         EXPECT_EQ(response, handle);
+                         release_count++;
+                         return kSuccess;
+                       }));
+
+  EXPECT_EQ(engine_->Run(), kFlutterLinuxResultSuccess);
+  std::vector<uint8_t> reply;
+  engine_->SendMessage("test", {1, 2, 3},
+                       [&](const uint8_t* data, size_t size) {
+                         reply.assign(data, data + size);
+                       });
+  EXPECT_EQ(sent_channel, "test");
+  EXPECT_EQ(sent_message, (std::vector<uint8_t>{1, 2, 3}));
+  EXPECT_EQ(release_count, 1);
+
+  ASSERT_NE(data_callback, nullptr);
+  const uint8_t response[] = {4, 5, 6};
+  data_callback(response, sizeof(response), data_user_data);
+  EXPECT_EQ(reply, (std::vector<uint8_t>{4, 5, 6}));
+}
+
+TEST_F(FlutterLinuxEngineTest, SendMessageRepliesEmptyIfNotRunning) {
+  CreateEngine({});
+  bool replied = false;
+  engine_->SendMessage("test", {1, 2, 3},
+                       [&](const uint8_t* data, size_t size) {
+                         EXPECT_EQ(data, nullptr);
+                         EXPECT_EQ(size, 0u);
+                         replied = true;
+                       });
+  EXPECT_TRUE(replied);
+}
+
 TEST_F(FlutterLinuxEngineTest, CloseRequestQuitsApplication) {
   CreateEngine({});
   std::unique_ptr<FlutterLinuxView> view = CreateView();
