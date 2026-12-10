@@ -45,6 +45,9 @@ class PointerEventConverter : public InputHandler {
   void OnPointerScroll(uint64_t time, const PointerScroll& scroll) override;
 
  private:
+  // Returns the physical pixels to scroll for each unit of scrolling.
+  double ScrollPixelsPerUnit() const;
+
   // Returns an event at the pointer position.
   FlutterPointerEvent MakePointerEvent(FlutterPointerPhase phase,
                                        uint64_t time) const;

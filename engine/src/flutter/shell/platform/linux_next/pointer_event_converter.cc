@@ -116,8 +116,7 @@ void PointerEventConverter::OnPointerScroll(uint64_t time,
   if (!pointer_inside_) {
     return;
   }
-  double pixels_per_unit =
-      kScrollPixelsPerStep / kScrollUnitsPerStep * delegate_->GetPointerScale();
+  double pixels_per_unit = ScrollPixelsPerUnit();
   double dx = scroll.dx * pixels_per_unit;
   double dy = scroll.dy * pixels_per_unit;
 
@@ -152,6 +151,11 @@ void PointerEventConverter::OnPointerScroll(uint64_t time,
   event.scroll_delta_y = dy;
   events_.push_back(event);
   SendEvents();
+}
+
+double PointerEventConverter::ScrollPixelsPerUnit() const {
+  return kScrollPixelsPerStep / kScrollUnitsPerStep *
+         delegate_->GetPointerScale();
 }
 
 FlutterPointerEvent PointerEventConverter::MakePointerEvent(
