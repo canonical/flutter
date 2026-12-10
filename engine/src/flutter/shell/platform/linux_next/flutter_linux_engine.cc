@@ -9,6 +9,7 @@
 #include "flutter/fml/logging.h"
 #include "flutter/shell/platform/common/engine_switches.h"
 #include "flutter/shell/platform/linux_next/flutter_linux_view.h"
+#include "flutter/shell/platform/linux_next/locale.h"
 
 namespace flutter {
 
@@ -161,6 +162,8 @@ FlutterLinuxResult FlutterLinuxEngine::Run() {
     return kFlutterLinuxResultFailed;
   }
 
+  SendLocales();
+
   for (const auto& [view_id, view] : views_) {
     AddViewToEngine(view);
   }
@@ -262,6 +265,29 @@ void FlutterLinuxEngine::SendPointerEvents(const FlutterPointerEvent* events,
     return;
   }
   embedder_api_.SendPointerEvent(engine_, events, count);
+}
+
+void FlutterLinuxEngine::SendLocales() {
+  std::vector<Locale> locales = GetPreferredLocales();
+  if (locales.empty()) {
+    return;
+  }
+  std::vector<FlutterLocale> flutter_locales(locales.size());
+  std::vector<const FlutterLocale*> pointers;
+  for (size_t i = 0; i < locales.size(); i++) {
+    FlutterLocale& locale = flutter_locales[i];
+    locale.struct_size = sizeof(FlutterLocale);
+    locale.language_code = locales[i].language.c_str();
+    locale.country_code =
+        locales[i].country.empty() ? nullptr : locales[i].country.c_str();
+    locale.script_code =
+        locales[i].script.empty() ? nullptr : locales[i].script.c_str();
+    pointers.push_back(&locale);
+  }
+  if (embedder_api_.UpdateLocales(engine_, pointers.data(), pointers.size()) !=
+      kSuccess) {
+    FML_LOG(ERROR) << "Failed to set locales";
+  }
 }
 
 void FlutterLinuxEngine::OnViewCloseRequested(FlutterLinuxView* view) {
