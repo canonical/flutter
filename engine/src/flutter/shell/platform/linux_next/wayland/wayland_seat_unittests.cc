@@ -146,11 +146,29 @@ class WaylandSeatTest : public ::testing::Test {
 
 }  // namespace
 
-TEST_F(WaylandSeatTest, PointerEvents) {
+TEST_F(WaylandSeatTest, CanProcessEnterAndLeaveEvents) {
+  SendEnter(10, 20);
+  SendPointerEvent("leave", {UintArgument(compositor_.NextSerial()),
+                             ObjectArgument(surface_)});
+  SendPointerEvent("frame");
+  Roundtrip();
+
+  EXPECT_THAT(handler_.TakeEvents(), ElementsAre("enter(10, 20)", "leave"));
+}
+
+TEST_F(WaylandSeatTest, CanProcessMotionEvent) {
   SendEnter(10, 20);
   SendPointerEvent("motion", {UintArgument(MonotonicMillis()),
                               FixedArgument(15.5), FixedArgument(20.25)});
   SendPointerEvent("frame");
+  Roundtrip();
+
+  EXPECT_THAT(handler_.TakeEvents(),
+              ElementsAre("enter(10, 20)", "motion(15.5, 20.25)"));
+}
+
+TEST_F(WaylandSeatTest, CanProcessButtonEvents) {
+  SendEnter(10, 20);
   SendPointerEvent(
       "button",
       {UintArgument(compositor_.NextSerial()), UintArgument(MonotonicMillis()),
@@ -161,48 +179,67 @@ TEST_F(WaylandSeatTest, PointerEvents) {
       {UintArgument(compositor_.NextSerial()), UintArgument(MonotonicMillis()),
        UintArgument(BTN_LEFT), UintArgument(WL_POINTER_BUTTON_STATE_RELEASED)});
   SendPointerEvent("frame");
-  SendPointerEvent("leave", {UintArgument(compositor_.NextSerial()),
-                             ObjectArgument(surface_)});
-  SendPointerEvent("frame");
   Roundtrip();
 
-  EXPECT_THAT(
-      handler_.TakeEvents(),
-      ElementsAre("enter(10, 20)", "motion(15.5, 20.25)",
-                  "button(272, pressed)", "button(272, released)", "leave"));
+  EXPECT_THAT(handler_.TakeEvents(),
+              ElementsAre("enter(10, 20)", "button(272, pressed)",
+                          "button(272, released)"));
 }
 
-TEST_F(WaylandSeatTest, EventTimes) {
+TEST_F(WaylandSeatTest, CanConvertEventTime) {
   SendEnter(10, 20);
   uint64_t time = MonotonicMillis() - 5;
   SendPointerEvent("motion",
                    {UintArgument(time), FixedArgument(11), FixedArgument(20)});
+  Roundtrip();
+
+  ASSERT_EQ(handler_.times.size(), 2u);
+  EXPECT_EQ(handler_.times[1], time * 1000);
+}
+
+TEST_F(WaylandSeatTest, UsesCurrentTimeForOldEventTime) {
+  SendEnter(10, 20);
   // Times from too long ago are assumed to use a different clock.
-  SendPointerEvent("motion", {UintArgument(time - 60000), FixedArgument(12),
-                              FixedArgument(20)});
+  SendPointerEvent("motion", {UintArgument(MonotonicMillis() - 60000),
+                              FixedArgument(11), FixedArgument(20)});
   uint64_t start = MonotonicMicros();
   Roundtrip();
   uint64_t end = MonotonicMicros();
 
-  ASSERT_EQ(handler_.times.size(), 3u);
-  EXPECT_EQ(handler_.times[1], time * 1000);
-  EXPECT_GE(handler_.times[2], start);
-  EXPECT_LE(handler_.times[2], end);
+  ASSERT_EQ(handler_.times.size(), 2u);
+  EXPECT_GE(handler_.times[1], start);
+  EXPECT_LE(handler_.times[1], end);
 }
 
-TEST_F(WaylandSeatTest, ScrollIsGroupedByFrame) {
+TEST_F(WaylandSeatTest, GroupsScrollByFrame) {
   SendEnter(10, 20);
   SendPointerEvent("axis_source",
                    {UintArgument(WL_POINTER_AXIS_SOURCE_FINGER)});
   SendAxis(WL_POINTER_AXIS_VERTICAL_SCROLL, 3);
   SendAxis(WL_POINTER_AXIS_HORIZONTAL_SCROLL, -2);
   SendPointerEvent("frame");
+  Roundtrip();
+
+  EXPECT_THAT(handler_.TakeEvents(),
+              ElementsAre("enter(10, 20)", "scroll(1, -2, 3)"));
+}
+
+TEST_F(WaylandSeatTest, CanProcessScrollStop) {
+  SendEnter(10, 20);
   SendPointerEvent("axis_source",
                    {UintArgument(WL_POINTER_AXIS_SOURCE_FINGER)});
   SendPointerEvent("axis_stop",
                    {UintArgument(MonotonicMillis()),
                     UintArgument(WL_POINTER_AXIS_VERTICAL_SCROLL)});
   SendPointerEvent("frame");
+  Roundtrip();
+
+  EXPECT_THAT(handler_.TakeEvents(),
+              ElementsAre("enter(10, 20)", "scroll(1, 0, 0, stop)"));
+}
+
+TEST_F(WaylandSeatTest, IgnoresDiscreteScroll) {
+  SendEnter(10, 20);
   SendAxis(WL_POINTER_AXIS_VERTICAL_SCROLL, 10);
   SendPointerEvent(
       "axis_discrete",
@@ -211,8 +248,7 @@ TEST_F(WaylandSeatTest, ScrollIsGroupedByFrame) {
   Roundtrip();
 
   EXPECT_THAT(handler_.TakeEvents(),
-              ElementsAre("enter(10, 20)", "scroll(1, -2, 3)",
-                          "scroll(1, 0, 0, stop)", "scroll(0, 0, 10)"));
+              ElementsAre("enter(10, 20)", "scroll(0, 0, 10)"));
 }
 
 TEST_F(WaylandSeatTest, LeaveSendsPendingScroll) {
@@ -226,7 +262,7 @@ TEST_F(WaylandSeatTest, LeaveSendsPendingScroll) {
               ElementsAre("enter(10, 20)", "scroll(0, 0, 10)", "leave"));
 }
 
-TEST_F(WaylandSeatTest, EventsWithoutHandler) {
+TEST_F(WaylandSeatTest, IgnoresEventsWithoutHandler) {
   window_->SetInputHandler(nullptr);
   SendEnter(10, 20);
   SendPointerEvent("motion", {UintArgument(MonotonicMillis()),
@@ -261,7 +297,7 @@ TEST_F(WaylandSeatTest, RemovingPointerCapabilityLeaves) {
   EXPECT_THAT(compositor_.GetObjects("wl_pointer"), IsEmpty());
 }
 
-TEST_F(WaylandSeatTest, RemovingSeat) {
+TEST_F(WaylandSeatTest, CanRemoveSeat) {
   window_->SetInputHandler(nullptr);
   compositor_.RemoveGlobal(seat_global_);
   Roundtrip();
@@ -270,7 +306,7 @@ TEST_F(WaylandSeatTest, RemovingSeat) {
   EXPECT_THAT(compositor_.GetObjects("wl_seat"), IsEmpty());
 }
 
-TEST_F(WaylandSeatTest, AdditionalSeatIsNotUsed) {
+TEST_F(WaylandSeatTest, DoesNotUseAdditionalSeat) {
   wl_resource* seat = compositor_.GetObject("wl_seat");
   wl_global* other_global = compositor_.AddGlobal(&wl_seat_interface, 5);
   Roundtrip();
@@ -295,7 +331,7 @@ TEST_F(WaylandSeatTest, AdditionalSeatIsNotUsed) {
   EXPECT_NE(display_->seat(), nullptr);
 }
 
-TEST_F(WaylandSeatTest, AdditionalSeatWithoutName) {
+TEST_F(WaylandSeatTest, WarnsAboutAdditionalSeatWithoutName) {
   fml::testing::LogCapture log;
   compositor_.AddGlobal(&wl_seat_interface, 1);
   Roundtrip();

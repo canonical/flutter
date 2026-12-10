@@ -34,7 +34,7 @@ class TestDelegate : public PointerEventConverter::Delegate {
 
 }  // namespace
 
-TEST(PointerEventConverterTest, MouseClick) {
+TEST(PointerEventConverterTest, CanConvertMouseClick) {
   TestDelegate delegate;
   delegate.scale = 2.0;
   PointerEventConverter converter(&delegate, kViewId);
@@ -76,13 +76,24 @@ TEST(PointerEventConverterTest, MouseClick) {
   EXPECT_EQ(delegate.events[4].y, 44);
 }
 
-TEST(PointerEventConverterTest, IgnoresUnknownAndRepeatedButtons) {
+TEST(PointerEventConverterTest, IgnoresUnknownButton) {
   TestDelegate delegate;
   PointerEventConverter converter(&delegate, kViewId);
-
   converter.OnPointerEnter(0, 0, 0);
+
+  fml::testing::LogCapture log;
   converter.OnPointerButton(0, BTN_TASK, true);
-  converter.OnPointerButton(0, BTN_LEFT, false);
+  converter.OnPointerButton(0, BTN_TASK, false);
+
+  EXPECT_EQ(delegate.events.size(), 1u);
+  EXPECT_THAT(log.str(), ::testing::HasSubstr("unknown mouse button 0x117"));
+}
+
+TEST(PointerEventConverterTest, IgnoresRepeatedButtonPress) {
+  TestDelegate delegate;
+  PointerEventConverter converter(&delegate, kViewId);
+  converter.OnPointerEnter(0, 0, 0);
+
   converter.OnPointerButton(0, BTN_SIDE, true);
   converter.OnPointerButton(0, BTN_SIDE, true);
   converter.OnPointerButton(0, BTN_SIDE, false);
@@ -93,15 +104,14 @@ TEST(PointerEventConverterTest, IgnoresUnknownAndRepeatedButtons) {
   EXPECT_EQ(delegate.events[2].phase, kUp);
 }
 
-TEST(PointerEventConverterTest, WarnsAboutUnknownButton) {
+TEST(PointerEventConverterTest, IgnoresReleaseOfUnpressedButton) {
   TestDelegate delegate;
   PointerEventConverter converter(&delegate, kViewId);
   converter.OnPointerEnter(0, 0, 0);
 
-  fml::testing::LogCapture log;
-  converter.OnPointerButton(0, BTN_TASK, true);
+  converter.OnPointerButton(0, BTN_LEFT, false);
 
-  EXPECT_THAT(log.str(), ::testing::HasSubstr("unknown mouse button 0x117"));
+  EXPECT_EQ(delegate.events.size(), 1u);
 }
 
 TEST(PointerEventConverterTest, IgnoresEventsOutsideView) {
@@ -134,7 +144,7 @@ TEST(PointerEventConverterTest, LeaveReleasesButtons) {
   EXPECT_EQ(delegate.events[4].buttons, 0);
 }
 
-TEST(PointerEventConverterTest, WheelScroll) {
+TEST(PointerEventConverterTest, CanConvertWheelScroll) {
   TestDelegate delegate;
   delegate.scale = 2.0;
   PointerEventConverter converter(&delegate, kViewId);
@@ -155,7 +165,7 @@ TEST(PointerEventConverterTest, WheelScroll) {
   EXPECT_EQ(event.y, 12);
 }
 
-TEST(PointerEventConverterTest, TouchpadPan) {
+TEST(PointerEventConverterTest, CanConvertTouchpadPan) {
   TestDelegate delegate;
   PointerEventConverter converter(&delegate, kViewId);
 
