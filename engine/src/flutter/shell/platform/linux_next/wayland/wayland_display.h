@@ -187,6 +187,9 @@ class WaylandDisplay : public EventLoop::Source {
   std::unique_ptr<WaylandSeat> seat_;
   uint32_t seat_name_ = 0;
 
+  // Seats other than |seat_|, by registry name.
+  std::map<uint32_t, WlSeat> unused_seats_;
+
   std::optional<dev_t> main_device_;
 
   // The format table from dmabuf feedback, only kept while it is received.

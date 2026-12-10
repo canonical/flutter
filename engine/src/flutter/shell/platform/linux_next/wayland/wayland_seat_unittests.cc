@@ -11,6 +11,7 @@
 #include <string>
 #include <vector>
 
+#include "flutter/fml/logging.h"
 #include "flutter/shell/platform/linux_next/event_loop.h"
 #include "flutter/shell/platform/linux_next/monotonic_time.h"
 #include "flutter/shell/platform/linux_next/testing/fake_wayland_compositor.h"
@@ -23,6 +24,7 @@ namespace flutter::testing {
 namespace {
 
 using ::testing::ElementsAre;
+using ::testing::HasSubstr;
 using ::testing::IsEmpty;
 
 uint64_t MonotonicMillis() {
@@ -266,6 +268,40 @@ TEST_F(WaylandSeatTest, RemovingSeat) {
 
   EXPECT_EQ(display_->seat(), nullptr);
   EXPECT_THAT(compositor_.GetObjects("wl_seat"), IsEmpty());
+}
+
+TEST_F(WaylandSeatTest, AdditionalSeatIsNotUsed) {
+  wl_resource* seat = compositor_.GetObject("wl_seat");
+  wl_global* other_global = compositor_.AddGlobal(&wl_seat_interface, 5);
+  Roundtrip();
+  std::vector<wl_resource*> seats = compositor_.GetObjects("wl_seat");
+  ASSERT_EQ(seats.size(), 2u);
+  wl_resource* other_seat = seats[0] == seat ? seats[1] : seats[0];
+
+  fml::testing::LogCapture log;
+  compositor_.SendEvent(other_seat, "name", {StringArgument("seat1")});
+  compositor_.SendEvent(other_seat, "capabilities",
+                        {UintArgument(WL_SEAT_CAPABILITY_POINTER)});
+  Roundtrip();
+
+  EXPECT_THAT(log.str(),
+              HasSubstr("Ignoring additional Wayland seat \"seat1\""));
+  EXPECT_THAT(compositor_.GetObjects("wl_pointer"), ElementsAre(pointer_));
+
+  compositor_.RemoveGlobal(other_global);
+  Roundtrip();
+
+  EXPECT_THAT(compositor_.GetObjects("wl_seat"), ElementsAre(seat));
+  EXPECT_NE(display_->seat(), nullptr);
+}
+
+TEST_F(WaylandSeatTest, AdditionalSeatWithoutName) {
+  fml::testing::LogCapture log;
+  compositor_.AddGlobal(&wl_seat_interface, 1);
+  Roundtrip();
+
+  EXPECT_THAT(log.str(), HasSubstr("Ignoring additional Wayland seat"));
+  EXPECT_EQ(compositor_.GetObjects("wl_seat").size(), 2u);
 }
 
 }  // namespace flutter::testing
