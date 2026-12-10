@@ -1,0 +1,270 @@
+# Copyright 2013 The Flutter Authors. All rights reserved.
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+assert(is_linux)
+
+import("//flutter/build/zip_bundle.gni")
+import("//flutter/testing/symbols/check_forbidden_native_symbols.gni")
+import("//flutter/testing/testing.gni")
+
+group("linux_next") {
+  deps = [
+    ":check_native_symbols",
+    ":flutter_linux",
+    ":publish_headers_linux",
+  ]
+}
+
+# Stops the EGL headers including Xlib, which defines macros that conflict
+# with other code.
+config("no_x11") {
+  defines = [ "EGL_NO_X11" ]
+}
+
+_public_headers = [
+  "public/flutter_linux.h",
+  "public/flutter_linux_abi.h",
+  "public/flutter_linux_result.h",
+]
+
+# Separate from the other sources so it can be tested with a mock EGL.
+source_set("egl_manager") {
+  visibility = [
+    ":flutter_linux_next_egl_unittests",
+    ":flutter_linux_sources",
+  ]
+
+  sources = [
+    "egl_manager.cc",
+    "egl_manager.h",
+  ]
+
+  configs += [
+    "//flutter/shell/platform/linux_next/config:egl",
+    "//flutter/shell/platform/linux_next/config:glesv2",
+  ]
+
+  public_configs = [ ":no_x11" ]
+
+  deps = [ "//flutter/fml" ]
+}
+
+source_set("flutter_linux_sources") {
+  public = _public_headers
+
+  # The tests use the internal headers.
+  friend = [ ":flutter_linux_next_unittests" ]
+
+  sources = [
+    "compositor.cc",
+    "compositor.h",
+    "event_loop.cc",
+    "event_loop.h",
+    "flutter_linux_abi.cc",
+    "flutter_linux_application.cc",
+    "flutter_linux_application.h",
+    "flutter_linux_engine.cc",
+    "flutter_linux_engine.h",
+    "flutter_linux_view.cc",
+    "flutter_linux_view.h",
+    "gpu_device.cc",
+    "gpu_device.h",
+    "input_handler.h",
+    "key_event_converter.cc",
+    "key_event_converter.h",
+    "key_mapping.g.cc",
+    "key_mapping.h",
+    "keyboard_manager.cc",
+    "keyboard_manager.h",
+    "monotonic_time.cc",
+    "monotonic_time.h",
+    "mouse_cursor_plugin.cc",
+    "mouse_cursor_plugin.h",
+    "platform_messenger.h",
+    "pointer_event_converter.cc",
+    "pointer_event_converter.h",
+    "render_buffer.cc",
+    "render_buffer.h",
+    "wayland/dmabuf_buffer.cc",
+    "wayland/dmabuf_buffer.h",
+    "wayland/shm_buffer.cc",
+    "wayland/shm_buffer.h",
+    "wayland/wayland_display.cc",
+    "wayland/wayland_display.h",
+    "wayland/wayland_object.h",
+    "wayland/wayland_output.cc",
+    "wayland/wayland_output.h",
+    "wayland/wayland_seat.cc",
+    "wayland/wayland_seat.h",
+    "wayland/wayland_window.cc",
+    "wayland/wayland_window.h",
+    "window.h",
+    "xkb.cc",
+    "xkb.h",
+  ]
+
+  configs += [
+    "//flutter/shell/platform/common:desktop_library_implementation",
+    "//flutter/shell/platform/linux_next/config:egl",
+    "//flutter/shell/platform/linux_next/config:gbm",
+    "//flutter/shell/platform/linux_next/config:glesv2",
+    "//flutter/shell/platform/linux_next/config:libdrm",
+    "//flutter/shell/platform/linux_next/config:xkbcommon",
+  ]
+
+  public_configs = [
+    ":no_x11",
+    "//flutter/shell/platform/common:relative_flutter_library_headers",
+  ]
+
+  defines = [ "FLUTTER_ENGINE_NO_PROTOTYPES" ]
+
+  public_deps = [
+    ":egl_manager",
+    "//flutter/shell/platform/common:common_cpp_library_headers",
+    "//flutter/shell/platform/linux_next/third_party/wayland_protocols",
+  ]
+
+  deps = [
+    "//flutter/fml",
+    "//flutter/shell/platform/common:common_cpp_json",
+    "//flutter/shell/platform/common:common_cpp_switches",
+    "//flutter/shell/platform/common/client_wrapper:standard_codec",
+    "//flutter/shell/platform/embedder:embedder_headers",
+  ]
+}
+
+shared_library("flutter_linux") {
+  deps = [
+    ":flutter_linux_sources",
+    "//flutter/shell/platform/embedder:embedder_as_internal_library",
+  ]
+
+  ldflags = [ "-Wl,-rpath,\$ORIGIN" ]
+
+  public_configs = [ "//flutter:config" ]
+}
+
+test_fixtures("flutter_linux_next_fixtures") {
+  fixtures = []
+}
+
+source_set("fake_wayland_compositor") {
+  testonly = true
+
+  visibility = [ ":flutter_linux_next_unittests" ]
+
+  sources = [
+    "testing/fake_wayland_compositor.cc",
+    "testing/fake_wayland_compositor.h",
+  ]
+
+  public_configs =
+      [ "//flutter/shell/platform/linux_next/config:wayland_server" ]
+
+  deps = [
+    "//flutter/fml",
+    "//flutter/shell/platform/linux_next/third_party/wayland_protocols",
+  ]
+}
+
+executable("flutter_linux_next_unittests") {
+  testonly = true
+
+  sources = [
+    "event_loop_unittests.cc",
+    "flutter_linux_application_unittests.cc",
+    "flutter_linux_engine_unittests.cc",
+    "key_event_converter_unittests.cc",
+    "keyboard_manager_unittests.cc",
+    "monotonic_time_unittests.cc",
+    "mouse_cursor_plugin_unittests.cc",
+    "pointer_event_converter_unittests.cc",
+    "testing/fake_platform_messenger.h",
+    "testing/test_keymap.h",
+    "wayland/wayland_seat_unittests.cc",
+    "wayland/wayland_window_unittests.cc",
+  ]
+
+  public_configs = [ "//flutter:config" ]
+
+  deps = [
+    ":fake_wayland_compositor",
+    ":flutter_linux_next_fixtures",
+    ":flutter_linux_sources",
+    "//flutter/shell/platform/common:common_cpp_json",
+    "//flutter/shell/platform/common/client_wrapper:standard_codec",
+    "//flutter/shell/platform/embedder:embedder_as_internal_library",
+    "//flutter/shell/platform/embedder:embedder_test_utils",
+    "//flutter/testing",
+  ]
+}
+
+# Separate from flutter_linux_next_unittests as the mock replaces EGL for the
+# whole executable.
+executable("flutter_linux_next_egl_unittests") {
+  testonly = true
+
+  sources = [
+    "egl_manager_unittests.cc",
+    "testing/mock_egl.cc",
+    "testing/mock_egl.h",
+  ]
+
+  public_configs = [ "//flutter:config" ]
+
+  deps = [
+    ":egl_manager",
+    ":flutter_linux_next_fixtures",
+    "//flutter/fml",
+    "//flutter/testing",
+  ]
+}
+
+check_forbidden_native_symbols("check_native_symbols") {
+  deps = [ ":flutter_linux" ]
+  _out_dir = get_label_info(":flutter_linux", "root_out_dir")
+  _lib_name = get_label_info(":flutter_linux", "name")
+  library = "$_out_dir/lib$_lib_name.so"
+}
+
+# The headers are published to a separate directory to the other Linux
+# embedder, which uses the same names.
+copy("publish_headers_linux") {
+  sources = _public_headers +
+            [ "//flutter/shell/platform/common/public/flutter_export.h" ]
+  outputs = [ "$root_out_dir/linux_next/flutter_linux/{{source_file_part}}" ]
+}
+
+# The archive of the embedder that the flutter tool downloads.
+zip_bundle("flutter_linux_archive") {
+  prefix = "$full_target_platform_name-$flutter_runtime_mode/"
+  output = "${prefix}${full_target_platform_name}-flutter.zip"
+  deps = [
+    ":check_native_symbols",
+    ":flutter_linux",
+    ":publish_headers_linux",
+    "$dart_src/runtime/bin:gen_snapshot",
+  ]
+  tmp_files = []
+  foreach(source, get_target_outputs(":publish_headers_linux")) {
+    tmp_files += [
+      {
+        source = source
+        destination = rebase_path(source, "$root_build_dir")
+      },
+    ]
+  }
+  tmp_files += [
+    {
+      source = "$root_build_dir/libflutter_linux.so"
+      destination = "libflutter_linux.so"
+    },
+    {
+      source = "$root_build_dir/gen_snapshot"
+      destination = "gen_snapshot"
+    },
+  ]
+  files = tmp_files
+}
