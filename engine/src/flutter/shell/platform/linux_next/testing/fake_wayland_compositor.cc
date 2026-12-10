@@ -370,4 +370,10 @@ wl_argument ObjectArgument(wl_resource* value) {
   return argument;
 }
 
+wl_argument StringArgument(const char* value) {
+  wl_argument argument;
+  argument.s = value;
+  return argument;
+}
+
 }  // namespace flutter::testing

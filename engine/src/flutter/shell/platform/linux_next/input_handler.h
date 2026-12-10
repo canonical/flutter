@@ -22,8 +22,7 @@ struct PointerScroll {
   // A wl_pointer_axis_source value, e.g. WL_POINTER_AXIS_SOURCE_WHEEL.
   uint32_t source = WL_POINTER_AXIS_SOURCE_WHEEL;
 
-  // The distance scrolled in surface coordinates. Positive values scroll
-  // right and down.
+  // The distance scrolled in surface coordinates.
   double dx = 0;
   double dy = 0;
 

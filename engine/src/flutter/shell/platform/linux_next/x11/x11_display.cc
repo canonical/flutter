@@ -8,7 +8,6 @@
 #include <linux/input-event-codes.h>
 #include <sys/stat.h>
 #include <sys/uio.h>
-#include <time.h>
 #include <unistd.h>
 #include <xcb/dri3.h>
 #include <xcb/present.h>
@@ -25,6 +24,7 @@
 
 #include "flutter/fml/logging.h"
 #include "flutter/fml/unique_fd.h"
+#include "flutter/shell/platform/linux_next/monotonic_time.h"
 #include "flutter/shell/platform/linux_next/x11/x11_clipboard.h"
 #include "flutter/shell/platform/linux_next/x11/x11_window.h"
 
@@ -162,12 +162,6 @@ std::string ReadServerKeymap(xcb_connection_t* connection) {
   }
   xkb_context_unref(context);
   return result;
-}
-
-uint64_t MonotonicMillis() {
-  timespec time;
-  clock_gettime(CLOCK_MONOTONIC, &time);
-  return static_cast<uint64_t>(time.tv_sec) * 1000 + time.tv_nsec / 1000000;
 }
 
 // Returns the Linux input event code for an X button, or zero for scroll
@@ -849,9 +843,8 @@ void X11Display::OnInputHandlersChanged(X11Window* window) {
     xcb_query_pointer_reply_t* reply = xcb_query_pointer_reply(
         connection_, xcb_query_pointer(connection_, window->window()), nullptr);
     if (reply != nullptr) {
-      window->input_handler()->OnPointerEnter(MonotonicMillis() * 1000,
-                                              reply->win_x / scale_,
-                                              reply->win_y / scale_);
+      window->input_handler()->OnPointerEnter(
+          MonotonicMicros(), reply->win_x / scale_, reply->win_y / scale_);
       free(reply);
       // The callback may destroy the window.
       window = FindWindow(id);
@@ -1058,7 +1051,7 @@ void X11Display::FlushPendingRelease() {
   if (xkb_keyboard_ == nullptr) {
     return;
   }
-  uint64_t time = EventTime(release.time);
+  uint64_t time = EventTimeToMicros(release.time);
   UpdateKeyboardState(release.state);
   KeyboardKey key = key_resolver_.Resolve(*xkb_keyboard_, release.detail);
   xkb_keyboard_->UpdateKey(release.detail, false);
@@ -1092,7 +1085,7 @@ void X11Display::HandleKey(const xcb_key_press_event_t* event, bool pressed) {
   }
   pending_release_.reset();
 
-  uint64_t time = EventTime(event->time);
+  uint64_t time = EventTimeToMicros(event->time);
   UpdateKeyboardState(event->state);
   KeyboardKey key = key_resolver_.Resolve(*xkb_keyboard_, event->detail);
   if (!repeat) {
@@ -1141,7 +1134,7 @@ void X11Display::HandleButton(const xcb_button_press_event_t* event,
   if (window == nullptr) {
     return;
   }
-  uint64_t time = EventTime(event->time);
+  uint64_t time = EventTimeToMicros(event->time);
   UpdateKeyboardState(event->state);
   ReportModifiers(time);
   // Callbacks may destroy windows, so look the window up again after them.
@@ -1214,7 +1207,7 @@ void X11Display::HandleMotion(const xcb_motion_notify_event_t* event) {
   if (window == nullptr) {
     return;
   }
-  uint64_t time = EventTime(event->time);
+  uint64_t time = EventTimeToMicros(event->time);
   double x = event->event_x / scale_;
   double y = event->event_y / scale_;
   if (window != pointer_focus_) {
@@ -1261,7 +1254,7 @@ void X11Display::HandleCrossing(const xcb_enter_notify_event_t* event,
     }
   }
 
-  uint64_t time = EventTime(event->time);
+  uint64_t time = EventTimeToMicros(event->time);
   if (enter) {
     if (window == pointer_focus_) {
       pending_leave_ = false;
@@ -1394,7 +1387,7 @@ void X11Display::UpdateKeyboardFocus() {
     return;
   }
 
-  uint64_t time = MonotonicMillis() * 1000;
+  uint64_t time = MonotonicMicros();
   X11Window* old_focus = keyboard_focus_;
   keyboard_focus_ = nullptr;
   reported_modifiers_.reset();
@@ -1489,18 +1482,6 @@ xcb_cursor_t X11Display::GetCursor(uint32_t shape) {
   }
   cursors_[shape] = cursor;
   return cursor;
-}
-
-uint64_t X11Display::EventTime(xcb_timestamp_t time) const {
-  // X servers on Linux use CLOCK_MONOTONIC for event times, in milliseconds.
-  // If this one doesn't the current time is used.
-  constexpr uint32_t kMaxEventAge = 10000;
-  uint64_t now = MonotonicMillis();
-  uint32_t age = static_cast<uint32_t>(now) - time;
-  if (age > kMaxEventAge) {
-    return now * 1000;
-  }
-  return (now - age) * 1000;
 }
 
 std::optional<std::string> X11Display::GetRootProperty(xcb_atom_t property,

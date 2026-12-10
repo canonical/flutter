@@ -245,6 +245,9 @@ class WaylandDisplay : public NativeDisplay {
   // The clock presentation timestamps are in.
   clockid_t presentation_clock_ = CLOCK_MONOTONIC;
 
+  // Seats other than |seat_|, by registry name.
+  std::map<uint32_t, WlSeat> unused_seats_;
+
   std::optional<dev_t> main_device_;
 
   // The format table from dmabuf feedback, only kept while it is received.

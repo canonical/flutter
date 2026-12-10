@@ -262,9 +262,6 @@ class X11Display : public NativeDisplay {
   // Returns a cursor for the wp_cursor_shape_device_v1 |shape|.
   xcb_cursor_t GetCursor(uint32_t shape);
 
-  // Converts an X server time to microseconds on CLOCK_MONOTONIC.
-  uint64_t EventTime(xcb_timestamp_t time) const;
-
   // Reads a property of the root window. Very large values are truncated.
   std::optional<std::string> GetRootProperty(xcb_atom_t property,
                                              xcb_atom_t type);

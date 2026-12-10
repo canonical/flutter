@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <optional>
 #include <set>
 #include <unordered_map>
 #include <vector>
@@ -256,10 +257,9 @@ class WaylandSeat {
   wl_surface* pointer_focus_ = nullptr;
   uint32_t enter_serial_ = 0;
 
-  // Scrolling in the current pointer frame.
-  bool has_scroll_ = false;
+  // The scrolling in the current pointer frame, if any.
+  std::optional<PointerScroll> scroll_;
   uint64_t scroll_time_ = 0;
-  PointerScroll scroll_;
 
   // The surface each touch point started in.
   std::map<int32_t, wl_surface*> touch_focus_;

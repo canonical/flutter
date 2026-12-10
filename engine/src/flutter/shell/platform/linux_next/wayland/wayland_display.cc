@@ -77,6 +77,17 @@ uint64_t NowNanoseconds(clockid_t clock) {
   return static_cast<uint64_t>(time.tv_sec) * 1000000000 + time.tv_nsec;
 }
 
+void UnusedSeatCapabilities(void* data, wl_seat* seat, uint32_t capabilities) {}
+
+void UnusedSeatName(void* data, wl_seat* seat, const char* name) {
+  FML_LOG(WARNING) << "Ignoring additional Wayland seat \"" << name << "\"";
+}
+
+const wl_seat_listener kUnusedSeatListener = {
+    .capabilities = UnusedSeatCapabilities,
+    .name = UnusedSeatName,
+};
+
 }  // namespace
 
 const wl_registry_listener WaylandDisplay::kRegistryListener = {
@@ -319,10 +330,20 @@ void WaylandDisplay::RegistryGlobal(void* data,
         &self->protocols_, registry, name, &wl_subcompositor_interface, version,
         kMaxSubcompositorVersion);
   } else if (strcmp(interface, wl_seat_interface.name) == 0) {
-    if (self->wl_seat_ == nullptr) {
+    if (self->wl_seat_ == nullptr && self->seat_ == nullptr) {
       self->wl_seat_ =
           Bind<wl_seat>(&self->protocols_, registry, name, &wl_seat_interface,
                         version, kMaxSeatVersion);
+    } else {
+      WlSeat seat(static_cast<wl_seat*>(
+          wl_registry_bind(registry, name, &wl_seat_interface,
+                           std::min(version, kMaxSeatVersion))));
+      if (wl_seat_get_version(seat.get()) >= WL_SEAT_NAME_SINCE_VERSION) {
+        wl_seat_add_listener(seat.get(), &kUnusedSeatListener, nullptr);
+      } else {
+        FML_LOG(WARNING) << "Ignoring additional Wayland seat";
+      }
+      self->unused_seats_[name] = std::move(seat);
     }
   } else if (strcmp(interface, wp_cursor_shape_manager_v1_interface.name) ==
              0) {
@@ -431,6 +452,7 @@ void WaylandDisplay::RegistryGlobalRemove(void* data,
                                           wl_registry* registry,
                                           uint32_t name) {
   auto* self = static_cast<WaylandDisplay*>(data);
+  self->unused_seats_.erase(name);
   if (self->outputs_.erase(name) > 0) {
     self->NotifyOutputsChanged();
   }

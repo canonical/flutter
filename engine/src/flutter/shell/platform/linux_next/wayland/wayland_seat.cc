@@ -9,8 +9,9 @@
 
 #include <algorithm>
 #include <chrono>
-#include <ctime>
 #include <utility>
+
+#include "flutter/shell/platform/linux_next/monotonic_time.h"
 
 namespace flutter {
 
@@ -18,25 +19,6 @@ namespace {
 
 // The fastest key repeat rate, in repeats per second.
 constexpr int32_t kMaxRepeatRate = 1000;
-
-uint64_t MonotonicMillis() {
-  timespec time;
-  clock_gettime(CLOCK_MONOTONIC, &time);
-  return static_cast<uint64_t>(time.tv_sec) * 1000 + time.tv_nsec / 1000000;
-}
-
-// Converts a Wayland event time, which is in milliseconds and wraps every 49
-// days, to microseconds on CLOCK_MONOTONIC. Compositors use CLOCK_MONOTONIC
-// for event times, but if this one doesn't the current time is used.
-uint64_t EventTime(uint32_t time) {
-  constexpr uint32_t kMaxEventAge = 10000;
-  uint64_t now = MonotonicMillis();
-  uint32_t age = static_cast<uint32_t>(now) - time;
-  if (age > kMaxEventAge) {
-    return now * 1000;
-  }
-  return (now - age) * 1000;
-}
 
 // Converts a time on the event loop clock to microseconds.
 uint64_t ToMicros(EventLoop::TimePoint time) {
@@ -120,7 +102,7 @@ void WaylandSeat::SetInputHandler(wl_surface* surface, InputHandler* handler) {
   handlers_.erase(surface);
   if (pointer_focus_ == surface) {
     pointer_focus_ = nullptr;
-    has_scroll_ = false;
+    scroll_.reset();
   }
   if (pinch_focus_ == surface) {
     pinch_focus_ = nullptr;
@@ -247,7 +229,7 @@ void WaylandSeat::ReleasePointer() {
   cursor_shape_device_.reset();
   pointer_.reset();
   pointer_focus_ = nullptr;
-  has_scroll_ = false;
+  scroll_.reset();
 }
 
 void WaylandSeat::ReleaseTouch() {
@@ -291,7 +273,7 @@ void WaylandSeat::SeatCapabilities(void* data,
     InputHandler* pinch_handler = self->HandlerFor(self->pinch_focus_);
     InputHandler* hold_handler = self->HandlerFor(self->hold_focus_);
     self->ReleasePointer();
-    uint64_t now = MonotonicMillis() * 1000;
+    uint64_t now = MonotonicMicros();
     if (pinch_handler != nullptr) {
       pinch_handler->OnPinchEnd(now, true);
     }
@@ -320,7 +302,7 @@ void WaylandSeat::SeatCapabilities(void* data,
     KeyboardHandler* handler = self->KeyboardHandlerFor(self->keyboard_focus_);
     self->ReleaseKeyboard();
     if (handler != nullptr) {
-      handler->OnKeyboardLeave(MonotonicMillis() * 1000);
+      handler->OnKeyboardLeave(MonotonicMicros());
     }
   }
 }
@@ -336,10 +318,10 @@ void WaylandSeat::PointerEnter(void* data,
   auto* self = static_cast<WaylandSeat*>(data);
   self->pointer_focus_ = surface;
   self->enter_serial_ = serial;
-  self->has_scroll_ = false;
+  self->scroll_.reset();
   InputHandler* handler = self->HandlerFor(surface);
   if (handler != nullptr) {
-    handler->OnPointerEnter(MonotonicMillis() * 1000, wl_fixed_to_double(x),
+    handler->OnPointerEnter(MonotonicMicros(), wl_fixed_to_double(x),
                             wl_fixed_to_double(y));
   } else {
     self->SetCursor(WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_DEFAULT);
@@ -355,7 +337,7 @@ void WaylandSeat::PointerLeave(void* data,
   InputHandler* handler = self->HandlerFor(self->pointer_focus_);
   self->pointer_focus_ = nullptr;
   if (handler != nullptr) {
-    handler->OnPointerLeave(MonotonicMillis() * 1000);
+    handler->OnPointerLeave(MonotonicMicros());
   }
 }
 
@@ -367,7 +349,7 @@ void WaylandSeat::PointerMotion(void* data,
   auto* self = static_cast<WaylandSeat*>(data);
   InputHandler* handler = self->HandlerFor(self->pointer_focus_);
   if (handler != nullptr) {
-    handler->OnPointerMotion(EventTime(time), wl_fixed_to_double(x),
+    handler->OnPointerMotion(EventTimeToMicros(time), wl_fixed_to_double(x),
                              wl_fixed_to_double(y));
   }
 }
@@ -384,27 +366,27 @@ void WaylandSeat::PointerButton(void* data,
   }
   InputHandler* handler = self->HandlerFor(self->pointer_focus_);
   if (handler != nullptr) {
-    handler->OnPointerButton(serial, EventTime(time), button,
+    handler->OnPointerButton(serial, EventTimeToMicros(time), button,
                              state == WL_POINTER_BUTTON_STATE_PRESSED);
   }
 }
 
 void WaylandSeat::AddScroll(uint32_t time) {
-  if (!has_scroll_) {
-    has_scroll_ = true;
-    scroll_ = PointerScroll();
+  if (!scroll_) {
+    scroll_.emplace();
   }
-  scroll_time_ = EventTime(time);
+  scroll_time_ = EventTimeToMicros(time);
 }
 
 void WaylandSeat::FlushScroll() {
-  if (!has_scroll_) {
+  if (!scroll_) {
     return;
   }
-  has_scroll_ = false;
+  PointerScroll scroll = *scroll_;
+  scroll_.reset();
   InputHandler* handler = HandlerFor(pointer_focus_);
   if (handler != nullptr) {
-    handler->OnPointerScroll(scroll_time_, scroll_);
+    handler->OnPointerScroll(scroll_time_, scroll);
   }
 }
 
@@ -416,9 +398,9 @@ void WaylandSeat::PointerAxis(void* data,
   auto* self = static_cast<WaylandSeat*>(data);
   self->AddScroll(time);
   if (axis == WL_POINTER_AXIS_HORIZONTAL_SCROLL) {
-    self->scroll_.dx += wl_fixed_to_double(value);
+    self->scroll_->dx += wl_fixed_to_double(value);
   } else {
-    self->scroll_.dy += wl_fixed_to_double(value);
+    self->scroll_->dy += wl_fixed_to_double(value);
   }
   // Before version 5 events aren't grouped into frames.
   if (wl_pointer_get_version(pointer) < WL_POINTER_FRAME_SINCE_VERSION) {
@@ -434,12 +416,11 @@ void WaylandSeat::PointerAxisSource(void* data,
                                     wl_pointer* pointer,
                                     uint32_t axis_source) {
   auto* self = static_cast<WaylandSeat*>(data);
-  if (!self->has_scroll_) {
-    self->has_scroll_ = true;
-    self->scroll_ = PointerScroll();
-    self->scroll_time_ = MonotonicMillis() * 1000;
+  if (!self->scroll_) {
+    self->scroll_.emplace();
+    self->scroll_time_ = MonotonicMicros();
   }
-  self->scroll_.source = axis_source;
+  self->scroll_->source = axis_source;
 }
 
 void WaylandSeat::PointerAxisStop(void* data,
@@ -448,7 +429,7 @@ void WaylandSeat::PointerAxisStop(void* data,
                                   uint32_t axis) {
   auto* self = static_cast<WaylandSeat*>(data);
   self->AddScroll(time);
-  self->scroll_.stop = true;
+  self->scroll_->stop = true;
 }
 
 // The distance in PointerAxis is used instead, as it is also provided for
@@ -468,7 +449,7 @@ void WaylandSeat::PinchBegin(void* data,
   self->pinch_focus_ = surface;
   InputHandler* handler = self->HandlerFor(surface);
   if (handler != nullptr) {
-    handler->OnPinchBegin(EventTime(time));
+    handler->OnPinchBegin(EventTimeToMicros(time));
   }
 }
 
@@ -482,7 +463,7 @@ void WaylandSeat::PinchUpdate(void* data,
   auto* self = static_cast<WaylandSeat*>(data);
   InputHandler* handler = self->HandlerFor(self->pinch_focus_);
   if (handler != nullptr) {
-    handler->OnPinchUpdate(EventTime(time), wl_fixed_to_double(dx),
+    handler->OnPinchUpdate(EventTimeToMicros(time), wl_fixed_to_double(dx),
                            wl_fixed_to_double(dy), wl_fixed_to_double(scale),
                            wl_fixed_to_double(rotation));
   }
@@ -497,7 +478,7 @@ void WaylandSeat::PinchEnd(void* data,
   InputHandler* handler = self->HandlerFor(self->pinch_focus_);
   self->pinch_focus_ = nullptr;
   if (handler != nullptr) {
-    handler->OnPinchEnd(EventTime(time), cancelled != 0);
+    handler->OnPinchEnd(EventTimeToMicros(time), cancelled != 0);
   }
 }
 
@@ -511,7 +492,7 @@ void WaylandSeat::HoldBegin(void* data,
   self->hold_focus_ = surface;
   InputHandler* handler = self->HandlerFor(surface);
   if (handler != nullptr) {
-    handler->OnHoldBegin(EventTime(time));
+    handler->OnHoldBegin(EventTimeToMicros(time));
   }
 }
 
@@ -524,7 +505,7 @@ void WaylandSeat::HoldEnd(void* data,
   InputHandler* handler = self->HandlerFor(self->hold_focus_);
   self->hold_focus_ = nullptr;
   if (handler != nullptr) {
-    handler->OnHoldEnd(EventTime(time), cancelled != 0);
+    handler->OnHoldEnd(EventTimeToMicros(time), cancelled != 0);
   }
 }
 
@@ -544,8 +525,8 @@ void WaylandSeat::TouchDown(void* data,
   }
   self->touch_focus_[id] = surface;
   self->touch_frame_surfaces_.insert(surface);
-  handler->OnTouchDown(serial, EventTime(time), id, wl_fixed_to_double(x),
-                       wl_fixed_to_double(y));
+  handler->OnTouchDown(serial, EventTimeToMicros(time), id,
+                       wl_fixed_to_double(x), wl_fixed_to_double(y));
 }
 
 void WaylandSeat::TouchUp(void* data,
@@ -563,7 +544,7 @@ void WaylandSeat::TouchUp(void* data,
   self->touch_frame_surfaces_.insert(surface);
   InputHandler* handler = self->HandlerFor(surface);
   if (handler != nullptr) {
-    handler->OnTouchUp(EventTime(time), id);
+    handler->OnTouchUp(EventTimeToMicros(time), id);
   }
 }
 
@@ -581,7 +562,7 @@ void WaylandSeat::TouchMotion(void* data,
   self->touch_frame_surfaces_.insert(it->second);
   InputHandler* handler = self->HandlerFor(it->second);
   if (handler != nullptr) {
-    handler->OnTouchMotion(EventTime(time), id, wl_fixed_to_double(x),
+    handler->OnTouchMotion(EventTimeToMicros(time), id, wl_fixed_to_double(x),
                            wl_fixed_to_double(y));
   }
 }
@@ -671,7 +652,7 @@ void WaylandSeat::KeyboardEnter(void* data,
   for (size_t i = 0; i < keys->size / sizeof(uint32_t); i++) {
     pressed_keys.push_back(self->ResolveKey(codes[i] + 8));
   }
-  handler->OnKeyboardEnter(MonotonicMillis() * 1000, pressed_keys,
+  handler->OnKeyboardEnter(MonotonicMicros(), pressed_keys,
                            self->xkb_keyboard_->GetModifiers());
 }
 
@@ -684,7 +665,7 @@ void WaylandSeat::KeyboardLeave(void* data,
   KeyboardHandler* handler = self->KeyboardHandlerFor(self->keyboard_focus_);
   self->keyboard_focus_ = nullptr;
   if (handler != nullptr) {
-    handler->OnKeyboardLeave(MonotonicMillis() * 1000);
+    handler->OnKeyboardLeave(MonotonicMicros());
   }
 }
 
@@ -711,7 +692,7 @@ void WaylandSeat::KeyboardKeyEvent(void* data,
     self->StopRepeat();
   }
 
-  handler->OnKey(EventTime(time), self->ResolveKey(keycode),
+  handler->OnKey(EventTimeToMicros(time), self->ResolveKey(keycode),
                  pressed ? KeyAction::kDown : KeyAction::kUp,
                  self->xkb_keyboard_->GetModifiers());
 }
@@ -731,7 +712,7 @@ void WaylandSeat::KeyboardModifiers(void* data,
                                    group);
   KeyboardHandler* handler = self->KeyboardHandlerFor(self->keyboard_focus_);
   if (handler != nullptr) {
-    handler->OnKeyModifiers(MonotonicMillis() * 1000,
+    handler->OnKeyModifiers(MonotonicMicros(),
                             self->xkb_keyboard_->GetModifiers());
   }
 }

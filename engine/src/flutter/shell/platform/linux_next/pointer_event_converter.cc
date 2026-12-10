@@ -7,7 +7,9 @@
 #include <linux/input-event-codes.h>
 
 #include <cmath>
-#include <ctime>
+
+#include "flutter/fml/logging.h"
+#include "flutter/shell/platform/linux_next/monotonic_time.h"
 
 namespace flutter {
 
@@ -160,8 +162,15 @@ void PointerEventConverter::OnPointerButton(uint32_t serial,
                                             uint64_t time,
                                             uint32_t button,
                                             bool pressed) {
+  if (!pointer_inside_) {
+    return;
+  }
   int64_t flutter_button = ToFlutterButton(button);
-  if (!pointer_inside_ || flutter_button == 0) {
+  if (flutter_button == 0) {
+    if (pressed) {
+      FML_LOG(WARNING) << "Ignoring unknown mouse button 0x" << std::hex
+                       << button;
+    }
     return;
   }
   FlutterPointerPhase phase;
@@ -187,8 +196,7 @@ void PointerEventConverter::OnPointerScroll(uint64_t time,
   if (!pointer_inside_) {
     return;
   }
-  double pixels_per_unit =
-      kScrollPixelsPerStep / kScrollUnitsPerStep * delegate_->GetPointerScale();
+  double pixels_per_unit = ScrollPixelsPerUnit();
   double dx = scroll.dx * pixels_per_unit;
   double dy = scroll.dy * pixels_per_unit;
 
@@ -252,6 +260,11 @@ int32_t PointerEventConverter::AllocateTouchDevice() {
   return device;
 }
 
+double PointerEventConverter::ScrollPixelsPerUnit() const {
+  return kScrollPixelsPerStep / kScrollUnitsPerStep *
+         delegate_->GetPointerScale();
+}
+
 void PointerEventConverter::QueueTouchEvent(FlutterPointerPhase phase,
                                             uint64_t time,
                                             int32_t device,
@@ -304,9 +317,7 @@ void PointerEventConverter::OnTouchMotion(uint64_t time,
 void PointerEventConverter::OnTouchCancel() {
   uint64_t time = touch_events_.empty() ? 0 : touch_events_.back().timestamp;
   if (time == 0) {
-    timespec now;
-    clock_gettime(CLOCK_MONOTONIC, &now);
-    time = static_cast<uint64_t>(now.tv_sec) * 1000000 + now.tv_nsec / 1000;
+    time = MonotonicMicros();
   }
   for (const auto& [id, point] : touch_points_) {
     QueueTouchEvent(kCancel, time, point.device, point.x, point.y);

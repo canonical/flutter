@@ -145,6 +145,8 @@ wl_argument IntArgument(int32_t value);
 wl_argument UintArgument(uint32_t value);
 wl_argument FixedArgument(double value);
 wl_argument ObjectArgument(wl_resource* value);
+// |value| must remain valid until the event is sent.
+wl_argument StringArgument(const char* value);
 
 }  // namespace flutter::testing
 

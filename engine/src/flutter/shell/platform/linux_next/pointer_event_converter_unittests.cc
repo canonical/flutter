@@ -12,6 +12,8 @@
 #include <new>
 #include <vector>
 
+#include "flutter/fml/logging.h"
+#include "gmock/gmock.h"
 #include "gtest/gtest.h"
 
 namespace flutter {
@@ -114,7 +116,7 @@ void ExpectDestroyedSafely(
 
 }  // namespace
 
-TEST(PointerEventConverterTest, MouseClick) {
+TEST(PointerEventConverterTest, CanConvertMouseClick) {
   TestDelegate delegate;
   delegate.scale = 2.0;
   PointerEventConverter converter(&delegate, kViewId);
@@ -156,21 +158,42 @@ TEST(PointerEventConverterTest, MouseClick) {
   EXPECT_EQ(delegate.events[4].y, 44);
 }
 
-TEST(PointerEventConverterTest, IgnoresUnknownAndRepeatedButtons) {
+TEST(PointerEventConverterTest, IgnoresUnknownButton) {
   TestDelegate delegate;
   PointerEventConverter converter(&delegate, kViewId);
-
   converter.OnPointerEnter(0, 0, 0);
-  converter.OnPointerButton(1, 0, BTN_TASK, true);
-  converter.OnPointerButton(2, 0, BTN_LEFT, false);
-  converter.OnPointerButton(3, 0, BTN_SIDE, true);
-  converter.OnPointerButton(4, 0, BTN_SIDE, true);
-  converter.OnPointerButton(5, 0, BTN_SIDE, false);
+
+  fml::testing::LogCapture log;
+  converter.OnPointerButton(0, 0, BTN_TASK, true);
+  converter.OnPointerButton(0, 0, BTN_TASK, false);
+
+  EXPECT_EQ(delegate.events.size(), 1u);
+  EXPECT_THAT(log.str(), ::testing::HasSubstr("unknown mouse button 0x117"));
+}
+
+TEST(PointerEventConverterTest, IgnoresRepeatedButtonPress) {
+  TestDelegate delegate;
+  PointerEventConverter converter(&delegate, kViewId);
+  converter.OnPointerEnter(0, 0, 0);
+
+  converter.OnPointerButton(0, 0, BTN_SIDE, true);
+  converter.OnPointerButton(0, 0, BTN_SIDE, true);
+  converter.OnPointerButton(0, 0, BTN_SIDE, false);
 
   ASSERT_EQ(delegate.events.size(), 3u);
   EXPECT_EQ(delegate.events[1].phase, kDown);
   EXPECT_EQ(delegate.events[1].buttons, kFlutterPointerButtonMouseBack);
   EXPECT_EQ(delegate.events[2].phase, kUp);
+}
+
+TEST(PointerEventConverterTest, IgnoresReleaseOfUnpressedButton) {
+  TestDelegate delegate;
+  PointerEventConverter converter(&delegate, kViewId);
+  converter.OnPointerEnter(0, 0, 0);
+
+  converter.OnPointerButton(0, 0, BTN_LEFT, false);
+
+  EXPECT_EQ(delegate.events.size(), 1u);
 }
 
 TEST(PointerEventConverterTest, IgnoresEventsOutsideView) {
@@ -185,7 +208,25 @@ TEST(PointerEventConverterTest, IgnoresEventsOutsideView) {
   EXPECT_TRUE(delegate.events.empty());
 }
 
-TEST(PointerEventConverterTest, WheelScroll) {
+TEST(PointerEventConverterTest, LeaveReleasesButtons) {
+  TestDelegate delegate;
+  PointerEventConverter converter(&delegate, kViewId);
+
+  converter.OnPointerEnter(0, 0, 0);
+  converter.OnPointerButton(0, 0, BTN_LEFT, true);
+  converter.OnPointerLeave(0);
+  converter.OnPointerEnter(0, 0, 0);
+  // The button was released outside the view.
+  converter.OnPointerButton(0, 0, BTN_LEFT, false);
+  converter.OnPointerMotion(0, 1, 1);
+
+  ASSERT_EQ(delegate.events.size(), 5u);
+  EXPECT_EQ(delegate.events[2].phase, kRemove);
+  EXPECT_EQ(delegate.events[4].phase, kHover);
+  EXPECT_EQ(delegate.events[4].buttons, 0);
+}
+
+TEST(PointerEventConverterTest, CanConvertWheelScroll) {
   TestDelegate delegate;
   delegate.scale = 2.0;
   PointerEventConverter converter(&delegate, kViewId);
@@ -205,7 +246,7 @@ TEST(PointerEventConverterTest, WheelScroll) {
   EXPECT_EQ(event.y, 12);
 }
 
-TEST(PointerEventConverterTest, TouchpadPan) {
+TEST(PointerEventConverterTest, CanConvertTouchpadPan) {
   TestDelegate delegate;
   PointerEventConverter converter(&delegate, kViewId);
 
