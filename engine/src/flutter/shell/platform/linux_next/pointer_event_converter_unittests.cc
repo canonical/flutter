@@ -8,6 +8,8 @@
 
 #include <vector>
 
+#include "flutter/fml/logging.h"
+#include "gmock/gmock.h"
 #include "gtest/gtest.h"
 
 namespace flutter {
@@ -89,6 +91,17 @@ TEST(PointerEventConverterTest, IgnoresUnknownAndRepeatedButtons) {
   EXPECT_EQ(delegate.events[1].phase, kDown);
   EXPECT_EQ(delegate.events[1].buttons, kFlutterPointerButtonMouseBack);
   EXPECT_EQ(delegate.events[2].phase, kUp);
+}
+
+TEST(PointerEventConverterTest, WarnsAboutUnknownButton) {
+  TestDelegate delegate;
+  PointerEventConverter converter(&delegate, kViewId);
+  converter.OnPointerEnter(0, 0, 0);
+
+  fml::testing::LogCapture log;
+  converter.OnPointerButton(0, BTN_TASK, true);
+
+  EXPECT_THAT(log.str(), ::testing::HasSubstr("unknown mouse button 0x117"));
 }
 
 TEST(PointerEventConverterTest, IgnoresEventsOutsideView) {

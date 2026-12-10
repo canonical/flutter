@@ -6,6 +6,8 @@
 
 #include <linux/input-event-codes.h>
 
+#include "flutter/fml/logging.h"
+
 namespace flutter {
 
 namespace {
@@ -80,8 +82,15 @@ void PointerEventConverter::OnPointerMotion(uint64_t time, double x, double y) {
 void PointerEventConverter::OnPointerButton(uint64_t time,
                                             uint32_t button,
                                             bool pressed) {
+  if (!pointer_inside_) {
+    return;
+  }
   int64_t flutter_button = ToFlutterButton(button);
-  if (!pointer_inside_ || flutter_button == 0) {
+  if (flutter_button == 0) {
+    if (pressed) {
+      FML_LOG(WARNING) << "Ignoring unknown mouse button 0x" << std::hex
+                       << button;
+    }
     return;
   }
   FlutterPointerPhase phase;
