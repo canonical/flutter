@@ -15,7 +15,7 @@
 
 namespace flutter {
 
-// Converts input events on a view into Flutter pointer events.
+// Converts Wayland input events on a view into Flutter pointer events.
 //
 // Mouse buttons and motion are sent as mouse events, wheel scrolling as
 // scroll signals and touchpad scrolling as pan/zoom gestures, so Flutter can
