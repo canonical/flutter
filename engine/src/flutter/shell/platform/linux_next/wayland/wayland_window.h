@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -108,9 +109,9 @@ class WaylandWindow : public Window, public WaylandDisplay::OutputObserver {
   // The registry names of the outputs the surface is shown on.
   std::vector<uint32_t> entered_outputs_;
 
-  // The scale from wl_surface.preferred_buffer_scale, or zero if the
-  // compositor hasn't sent it.
-  int32_t preferred_buffer_scale_ = 0;
+  // The scale from wl_surface.preferred_buffer_scale, if the compositor has
+  // sent it.
+  std::optional<int32_t> preferred_buffer_scale_;
 
   // The size from the last toplevel configure event, applied when the
   // surface configure event completes the sequence.

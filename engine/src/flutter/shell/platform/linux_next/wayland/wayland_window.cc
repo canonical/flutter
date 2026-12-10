@@ -187,8 +187,8 @@ void WaylandWindow::UpdateIntegerScale() {
     return;
   }
 
-  if (preferred_buffer_scale_ > 0) {
-    SetScale(preferred_buffer_scale_);
+  if (preferred_buffer_scale_) {
+    SetScale(*preferred_buffer_scale_);
     return;
   }
 
