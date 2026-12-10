@@ -1,0 +1,196 @@
+// Copyright 2013 The Flutter Authors. All rights reserved.
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+#include "flutter/shell/platform/linux_next/wayland/wayland_seat.h"
+
+#include "flutter/shell/platform/linux_next/monotonic_time.h"
+
+namespace flutter {
+
+const wl_seat_listener WaylandSeat::kSeatListener = {
+    .capabilities = SeatCapabilities,
+    .name = SeatName,
+};
+
+const wl_pointer_listener WaylandSeat::kPointerListener = {
+    .enter = PointerEnter,
+    .leave = PointerLeave,
+    .motion = PointerMotion,
+    .button = PointerButton,
+    .axis = PointerAxis,
+    .frame = PointerFrame,
+    .axis_source = PointerAxisSource,
+    .axis_stop = PointerAxisStop,
+    .axis_discrete = PointerAxisDiscrete,
+};
+
+WaylandSeat::WaylandSeat(WlSeat seat) : seat_(std::move(seat)) {
+  wl_seat_add_listener(seat_.get(), &kSeatListener, this);
+}
+
+WaylandSeat::~WaylandSeat() = default;
+
+void WaylandSeat::SetInputHandler(wl_surface* surface, InputHandler* handler) {
+  if (handler != nullptr) {
+    handlers_[surface] = handler;
+    return;
+  }
+  handlers_.erase(surface);
+  if (pointer_focus_ == surface) {
+    pointer_focus_ = nullptr;
+    scroll_.reset();
+  }
+}
+
+InputHandler* WaylandSeat::HandlerFor(wl_surface* surface) const {
+  auto it = handlers_.find(surface);
+  return it != handlers_.end() ? it->second : nullptr;
+}
+
+void WaylandSeat::AddScroll(uint32_t time) {
+  if (!scroll_) {
+    scroll_.emplace();
+  }
+  scroll_time_ = EventTimeToMicros(time);
+}
+
+void WaylandSeat::FlushScroll() {
+  if (!scroll_) {
+    return;
+  }
+  PointerScroll scroll = *scroll_;
+  scroll_.reset();
+  InputHandler* handler = HandlerFor(pointer_focus_);
+  if (handler != nullptr) {
+    handler->OnPointerScroll(scroll_time_, scroll);
+  }
+}
+
+void WaylandSeat::SeatCapabilities(void* data,
+                                   wl_seat* seat,
+                                   uint32_t capabilities) {
+  auto* self = static_cast<WaylandSeat*>(data);
+  bool has_pointer = (capabilities & WL_SEAT_CAPABILITY_POINTER) != 0;
+  if (has_pointer && !self->pointer_) {
+    self->pointer_.reset(wl_seat_get_pointer(seat));
+    wl_pointer_add_listener(self->pointer_.get(), &kPointerListener, self);
+  } else if (!has_pointer && self->pointer_) {
+    InputHandler* handler = self->HandlerFor(self->pointer_focus_);
+    self->pointer_.reset();
+    self->pointer_focus_ = nullptr;
+    self->scroll_.reset();
+    if (handler != nullptr) {
+      handler->OnPointerLeave(MonotonicMicros());
+    }
+  }
+}
+
+void WaylandSeat::SeatName(void* data, wl_seat* seat, const char* name) {}
+
+void WaylandSeat::PointerEnter(void* data,
+                               wl_pointer* pointer,
+                               uint32_t serial,
+                               wl_surface* surface,
+                               wl_fixed_t x,
+                               wl_fixed_t y) {
+  auto* self = static_cast<WaylandSeat*>(data);
+  self->pointer_focus_ = surface;
+  self->scroll_.reset();
+  InputHandler* handler = self->HandlerFor(surface);
+  if (handler != nullptr) {
+    handler->OnPointerEnter(MonotonicMicros(), wl_fixed_to_double(x),
+                            wl_fixed_to_double(y));
+  }
+}
+
+void WaylandSeat::PointerLeave(void* data,
+                               wl_pointer* pointer,
+                               uint32_t serial,
+                               wl_surface* surface) {
+  auto* self = static_cast<WaylandSeat*>(data);
+  self->FlushScroll();
+  InputHandler* handler = self->HandlerFor(self->pointer_focus_);
+  self->pointer_focus_ = nullptr;
+  if (handler != nullptr) {
+    handler->OnPointerLeave(MonotonicMicros());
+  }
+}
+
+void WaylandSeat::PointerMotion(void* data,
+                                wl_pointer* pointer,
+                                uint32_t time,
+                                wl_fixed_t x,
+                                wl_fixed_t y) {
+  auto* self = static_cast<WaylandSeat*>(data);
+  InputHandler* handler = self->HandlerFor(self->pointer_focus_);
+  if (handler != nullptr) {
+    handler->OnPointerMotion(EventTimeToMicros(time), wl_fixed_to_double(x),
+                             wl_fixed_to_double(y));
+  }
+}
+
+void WaylandSeat::PointerButton(void* data,
+                                wl_pointer* pointer,
+                                uint32_t serial,
+                                uint32_t time,
+                                uint32_t button,
+                                uint32_t state) {
+  auto* self = static_cast<WaylandSeat*>(data);
+  InputHandler* handler = self->HandlerFor(self->pointer_focus_);
+  if (handler != nullptr) {
+    handler->OnPointerButton(EventTimeToMicros(time), button,
+                             state == WL_POINTER_BUTTON_STATE_PRESSED);
+  }
+}
+
+void WaylandSeat::PointerAxis(void* data,
+                              wl_pointer* pointer,
+                              uint32_t time,
+                              uint32_t axis,
+                              wl_fixed_t value) {
+  auto* self = static_cast<WaylandSeat*>(data);
+  self->AddScroll(time);
+  if (axis == WL_POINTER_AXIS_HORIZONTAL_SCROLL) {
+    self->scroll_->dx += wl_fixed_to_double(value);
+  } else {
+    self->scroll_->dy += wl_fixed_to_double(value);
+  }
+  // Before version 5 events aren't grouped into frames.
+  if (wl_pointer_get_version(pointer) < WL_POINTER_FRAME_SINCE_VERSION) {
+    self->FlushScroll();
+  }
+}
+
+void WaylandSeat::PointerFrame(void* data, wl_pointer* pointer) {
+  static_cast<WaylandSeat*>(data)->FlushScroll();
+}
+
+void WaylandSeat::PointerAxisSource(void* data,
+                                    wl_pointer* pointer,
+                                    uint32_t axis_source) {
+  auto* self = static_cast<WaylandSeat*>(data);
+  if (!self->scroll_) {
+    self->scroll_.emplace();
+    self->scroll_time_ = MonotonicMicros();
+  }
+  self->scroll_->source = axis_source;
+}
+
+void WaylandSeat::PointerAxisStop(void* data,
+                                  wl_pointer* pointer,
+                                  uint32_t time,
+                                  uint32_t axis) {
+  auto* self = static_cast<WaylandSeat*>(data);
+  self->AddScroll(time);
+  self->scroll_->stop = true;
+}
+
+// The distance in PointerAxis is used instead, as it is also provided for
+// high resolution wheels.
+void WaylandSeat::PointerAxisDiscrete(void* data,
+                                      wl_pointer* pointer,
+                                      uint32_t axis,
+                                      int32_t discrete) {}
+
+}  // namespace flutter

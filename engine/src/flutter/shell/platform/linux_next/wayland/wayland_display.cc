@@ -32,6 +32,7 @@ constexpr uint32_t kMaxDmabufVersion = 4;
 constexpr uint32_t kMaxViewporterVersion = 1;
 constexpr uint32_t kMaxFractionalScaleManagerVersion = 1;
 constexpr uint32_t kMaxOutputVersion = 3;
+constexpr uint32_t kMaxSeatVersion = 5;
 
 // Minimum version of zwp_linux_dmabuf_v1 used, for modifier support.
 constexpr uint32_t kMinDmabufVersion = 3;
@@ -48,6 +49,17 @@ WaylandObject<T> Bind(wl_registry* registry,
   return WaylandObject<T>(static_cast<T*>(wl_registry_bind(
       registry, name, interface, std::min(server_version, max_version))));
 }
+
+void UnusedSeatCapabilities(void* data, wl_seat* seat, uint32_t capabilities) {}
+
+void UnusedSeatName(void* data, wl_seat* seat, const char* name) {
+  FML_LOG(WARNING) << "Ignoring additional Wayland seat \"" << name << "\"";
+}
+
+const wl_seat_listener kUnusedSeatListener = {
+    .capabilities = UnusedSeatCapabilities,
+    .name = UnusedSeatName,
+};
 
 }  // namespace
 
@@ -266,6 +278,20 @@ void WaylandDisplay::RegistryGlobal(void* data,
     self->fractional_scale_manager_ = Bind<wp_fractional_scale_manager_v1>(
         registry, name, &wp_fractional_scale_manager_v1_interface, version,
         kMaxFractionalScaleManagerVersion);
+  } else if (strcmp(interface, wl_seat_interface.name) == 0) {
+    WlSeat seat = Bind<wl_seat>(registry, name, &wl_seat_interface, version,
+                                kMaxSeatVersion);
+    if (!self->seat_) {
+      self->seat_name_ = name;
+      self->seat_ = std::make_unique<WaylandSeat>(std::move(seat));
+    } else {
+      if (wl_seat_get_version(seat.get()) >= WL_SEAT_NAME_SINCE_VERSION) {
+        wl_seat_add_listener(seat.get(), &kUnusedSeatListener, nullptr);
+      } else {
+        FML_LOG(WARNING) << "Ignoring additional Wayland seat";
+      }
+      self->unused_seats_[name] = std::move(seat);
+    }
   }
 }
 
@@ -273,6 +299,10 @@ void WaylandDisplay::RegistryGlobalRemove(void* data,
                                           wl_registry* registry,
                                           uint32_t name) {
   auto* self = static_cast<WaylandDisplay*>(data);
+  if (self->seat_ && name == self->seat_name_) {
+    self->seat_.reset();
+  }
+  self->unused_seats_.erase(name);
   if (self->outputs_.erase(name) > 0) {
     self->NotifyOutputsChanged();
   }
