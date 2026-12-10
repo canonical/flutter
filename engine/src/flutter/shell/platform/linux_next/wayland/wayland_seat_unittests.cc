@@ -25,10 +25,14 @@ namespace {
 using ::testing::ElementsAre;
 using ::testing::IsEmpty;
 
-uint64_t MonotonicMillis() {
+uint64_t MonotonicMicros() {
   timespec time;
   clock_gettime(CLOCK_MONOTONIC, &time);
-  return static_cast<uint64_t>(time.tv_sec) * 1000 + time.tv_nsec / 1000000;
+  return static_cast<uint64_t>(time.tv_sec) * 1000000 + time.tv_nsec / 1000;
+}
+
+uint64_t MonotonicMillis() {
+  return MonotonicMicros() / 1000;
 }
 
 class TestWindowDelegate : public Window::Delegate {
@@ -180,9 +184,9 @@ TEST_F(WaylandSeatTest, EventTimes) {
   // Times from too long ago are assumed to use a different clock.
   SendPointerEvent("motion", {UintArgument(time - 60000), FixedArgument(12),
                               FixedArgument(20)});
-  uint64_t start = MonotonicMillis() * 1000;
+  uint64_t start = MonotonicMicros();
   Roundtrip();
-  uint64_t end = MonotonicMillis() * 1000;
+  uint64_t end = MonotonicMicros();
 
   ASSERT_EQ(handler_.times.size(), 3u);
   EXPECT_EQ(handler_.times[1], time * 1000);

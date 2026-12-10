@@ -10,10 +10,10 @@ namespace flutter {
 
 namespace {
 
-uint64_t MonotonicMillis() {
+uint64_t MonotonicMicros() {
   timespec time;
   clock_gettime(CLOCK_MONOTONIC, &time);
-  return static_cast<uint64_t>(time.tv_sec) * 1000 + time.tv_nsec / 1000000;
+  return static_cast<uint64_t>(time.tv_sec) * 1000000 + time.tv_nsec / 1000;
 }
 
 // Converts a Wayland event time, which is in milliseconds and wraps every 49
@@ -21,12 +21,13 @@ uint64_t MonotonicMillis() {
 // for event times, but if this one doesn't the current time is used.
 uint64_t EventTime(uint32_t time) {
   constexpr uint32_t kMaxEventAge = 10000;
-  uint64_t now = MonotonicMillis();
-  uint32_t age = static_cast<uint32_t>(now) - time;
+  uint64_t now = MonotonicMicros();
+  uint64_t now_millis = now / 1000;
+  uint32_t age = static_cast<uint32_t>(now_millis) - time;
   if (age > kMaxEventAge) {
-    return now * 1000;
+    return now;
   }
-  return (now - age) * 1000;
+  return (now_millis - age) * 1000;
 }
 
 }  // namespace
@@ -104,7 +105,7 @@ void WaylandSeat::SeatCapabilities(void* data,
     self->pointer_focus_ = nullptr;
     self->has_scroll_ = false;
     if (handler != nullptr) {
-      handler->OnPointerLeave(MonotonicMillis() * 1000);
+      handler->OnPointerLeave(MonotonicMicros());
     }
   }
 }
@@ -122,7 +123,7 @@ void WaylandSeat::PointerEnter(void* data,
   self->has_scroll_ = false;
   InputHandler* handler = self->HandlerFor(surface);
   if (handler != nullptr) {
-    handler->OnPointerEnter(MonotonicMillis() * 1000, wl_fixed_to_double(x),
+    handler->OnPointerEnter(MonotonicMicros(), wl_fixed_to_double(x),
                             wl_fixed_to_double(y));
   }
 }
@@ -136,7 +137,7 @@ void WaylandSeat::PointerLeave(void* data,
   InputHandler* handler = self->HandlerFor(self->pointer_focus_);
   self->pointer_focus_ = nullptr;
   if (handler != nullptr) {
-    handler->OnPointerLeave(MonotonicMillis() * 1000);
+    handler->OnPointerLeave(MonotonicMicros());
   }
 }
 
@@ -196,7 +197,7 @@ void WaylandSeat::PointerAxisSource(void* data,
   if (!self->has_scroll_) {
     self->has_scroll_ = true;
     self->scroll_ = PointerScroll();
-    self->scroll_time_ = MonotonicMillis() * 1000;
+    self->scroll_time_ = MonotonicMicros();
   }
   self->scroll_.source = axis_source;
 }
