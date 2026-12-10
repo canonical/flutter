@@ -6,6 +6,7 @@
 
 #include <memory>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include "flutter/shell/platform/embedder/test_utils/proc_table_replacement.h"
@@ -74,6 +75,10 @@ class FlutterLinuxEngineTest : public ::testing::Test {
     api.RemoveView = MOCK_ENGINE_PROC(
         RemoveView, [](FLUTTER_API_SYMBOL(FlutterEngine) engine,
                        const FlutterRemoveViewInfo* info) { return kSuccess; });
+    api.UpdateLocales = MOCK_ENGINE_PROC(
+        UpdateLocales, [](FLUTTER_API_SYMBOL(FlutterEngine) engine,
+                          const FlutterLocale** locales,
+                          size_t locales_count) { return kSuccess; });
   }
 
   std::unique_ptr<FlutterLinuxView> CreateView() {
@@ -166,6 +171,33 @@ TEST_F(FlutterLinuxEngineTest, RunTwiceFails) {
   EXPECT_EQ(engine_->Run(), kFlutterLinuxResultSuccess);
   EXPECT_EQ(engine_->Run(), kFlutterLinuxResultInvalidState);
   EXPECT_TRUE(engine_->running());
+}
+
+TEST_F(FlutterLinuxEngineTest, SendsLocalesWhenRun) {
+  setenv("LANGUAGE", "sr_RS@latin:en", 1);
+  setenv("LC_ALL", "de_DE.UTF-8", 1);
+  CreateEngine({});
+  std::vector<std::tuple<std::string, std::string, std::string>> sent_locales;
+  engine_->embedder_api().UpdateLocales = MOCK_ENGINE_PROC(
+      UpdateLocales, ([&](FLUTTER_API_SYMBOL(FlutterEngine) engine,
+                          const FlutterLocale** locales, size_t locales_count) {
+        EXPECT_EQ(engine, kEngineHandle);
+        for (size_t i = 0; i < locales_count; i++) {
+          sent_locales.emplace_back(
+              locales[i]->language_code,
+              locales[i]->country_code ? locales[i]->country_code : "",
+              locales[i]->script_code ? locales[i]->script_code : "");
+        }
+        return kSuccess;
+      }));
+
+  EXPECT_EQ(engine_->Run(), kFlutterLinuxResultSuccess);
+  unsetenv("LANGUAGE");
+  unsetenv("LC_ALL");
+
+  EXPECT_EQ(sent_locales,
+            (std::vector<std::tuple<std::string, std::string, std::string>>{
+                {"sr", "RS", "Latn"}, {"en", "", ""}, {"de", "DE", ""}}));
 }
 
 TEST_F(FlutterLinuxEngineTest, ShutdownWhenDestroyed) {

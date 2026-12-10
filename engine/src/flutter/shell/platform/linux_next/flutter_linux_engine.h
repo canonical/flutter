@@ -100,6 +100,9 @@ class FlutterLinuxEngine {
   // Tells the running engine |view| has been removed.
   void RemoveViewFromEngine(FlutterLinuxView* view);
 
+  // Sends the user's preferred locales to the engine.
+  void SendLocales();
+
   // Schedules |task| to run on the platform thread.
   void PostFlutterTask(FlutterTask task, uint64_t target_time_nanos);
 
